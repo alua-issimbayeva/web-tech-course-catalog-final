@@ -54,6 +54,30 @@ class CourseOut(CamelModel):
     enrolled_count: int = 0
 
 
+Slug = Annotated[
+    str, StringConstraints(max_length=64, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+]
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=120)]
+Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+
+
+class CourseUpdate(InputModel):
+    """PUT /courses/{id}: every field but the id, which never changes (FR-07).
+
+    likes is not here, and extra="forbid" turns it (or an id) into a 422.
+    """
+
+    title: Title
+    description: Description = ""
+    credits: Annotated[int, Field(gt=0, le=60)]
+    is_elective: bool = False
+    level: Level
+
+
+class CourseIn(CourseUpdate):
+    id: Slug
+
+
 class CourseStats(CamelModel):
     course_id: str
     enrolled: int

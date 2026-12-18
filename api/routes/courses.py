@@ -2,14 +2,14 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import func, select
 
 import services
-from auth import CurrentUser, SessionDep
+from auth import AdminUser, CurrentUser, SessionDep
 from models import Course, Enrollment
 from problem import errors
-from schemas import CourseOut, CourseStats, Level, Sort
+from schemas import CourseIn, CourseOut, CourseStats, CourseUpdate, Level, Sort
 
 router = APIRouter(tags=["courses"])
 
@@ -64,6 +64,39 @@ def get_course(course_id: str, db: SessionDep):
 def like_course(course_id: str, db: SessionDep, user: CurrentUser):
     services.like_course(db, course_id)
     return services.course_detail(db, course_id)
+
+
+@router.post(
+    "/courses",
+    response_model=CourseOut,
+    status_code=201,
+    summary="Create a course (admin)",
+    responses=errors("401", "403", "409 course-id-taken", "422"),
+)
+def create_course(data: CourseIn, db: SessionDep, _: AdminUser):
+    course = services.create_course(db, data.model_dump())
+    return services.course_detail(db, course.id)
+
+
+@router.put(
+    "/courses/{course_id}",
+    response_model=CourseOut,
+    summary="Edit a course; the id does not change (admin)",
+    responses=errors("401", "403", "404 course-not-found", "422"),
+)
+def update_course(course_id: str, data: CourseUpdate, db: SessionDep, _: AdminUser):
+    services.update_course(db, course_id, data.model_dump())
+    return services.course_detail(db, course_id)
+
+
+@router.delete(
+    "/courses/{course_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a course without enrollments, with its lessons (admin)",
+    responses=errors("401", "403", "404 course-not-found", "409 course-has-enrollments"),
+)
+def delete_course(course_id: str, db: SessionDep, _: AdminUser):
+    services.delete_course(db, course_id)
 
 
 @router.get(
