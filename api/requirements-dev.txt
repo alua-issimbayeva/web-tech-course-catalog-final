@@ -1,0 +1,7 @@
+# Tools for development and CI, not installed in the image.
+-r requirements.txt
+ruff==0.17.8
+pip-audit==2.10.1
+# check_all.py
+httpx==0.29.0
+websockets==17.4
