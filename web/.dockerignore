@@ -1,0 +1,9 @@
+# DEP-03: nothing secret or local goes into the image
+.env
+.env.*
+.git
+node_modules
+.next
+tsconfig.tsbuildinfo
+# documentation is not needed to build or run the site
+*.md
