@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { CancelEnrollment } from "@/components/CancelEnrollment";
 import { Loading } from "@/components/Loading";
+import { ProgressBar } from "@/components/ProgressBar";
 import { verifySession } from "@/lib/dal";
 import { gql } from "@/lib/graphql";
 
@@ -18,7 +20,8 @@ const MY_COURSES = `
         enrollments {
           id
           enrolledAt
-          course { id title level credits }
+          course { id title level credits lessonsCount }
+          progress { completedLessons totalLessons percent nextLessonId }
         }
       }
     }
@@ -32,7 +35,13 @@ type MyCourses = {
       enrollments: {
         id: string;
         enrolledAt: string;
-        course: { id: string; title: string; level: string; credits: number };
+        course: { id: string; title: string; level: string; credits: number; lessonsCount: number };
+        progress: {
+          completedLessons: number;
+          totalLessons: number;
+          percent: number;
+          nextLessonId: string | null;
+        };
       }[];
     } | null;
   };
@@ -71,17 +80,50 @@ async function MyCoursesList({ token }: { token: string }) {
         </div>
       ) : (
         <ul className="flex flex-col gap-3">
-          {enrollments.map(({ id, enrolledAt, course }) => (
-            <li key={id} className="rounded-lg border p-4">
-              <Link href={`/courses/${course.id}`} className="text-lg font-semibold underline">
-                {course.title}
-              </Link>
-              <p className="text-sm capitalize text-slate-600">
-                {course.level} · {course.credits} credits · enrolled on{" "}
-                {dateFormat.format(new Date(enrolledAt))}
-              </p>
-            </li>
-          ))}
+          {enrollments.map(({ id, enrolledAt, course, progress }) => {
+            const courseHref = `/courses/${encodeURIComponent(course.id)}`;
+            const next = progress.nextLessonId;
+            return (
+              <li key={id} className="flex flex-col gap-3 rounded-lg border p-4">
+                <div>
+                  <Link href={courseHref} className="text-lg font-semibold underline">
+                    {course.title}
+                  </Link>
+                  <p className="text-sm capitalize text-slate-600">
+                    {course.level} · {course.credits} credits · enrolled on{" "}
+                    {dateFormat.format(new Date(enrolledAt))}
+                  </p>
+                </div>
+                {progress.totalLessons > 0 ? (
+                  <ProgressBar
+                    percent={progress.percent}
+                    completed={progress.completedLessons}
+                    total={progress.totalLessons}
+                  />
+                ) : (
+                  <p className="text-sm text-slate-600">No lessons yet.</p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {next && (
+                    <Link
+                      href={`${courseHref}/lessons/${next}`}
+                      className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/80 focus-visible:outline-2 focus-visible:outline-blue-600"
+                    >
+                      {progress.completedLessons === 0 ? "Start" : "Continue"}
+                    </Link>
+                  )}
+                  {!next && progress.totalLessons > 0 && (
+                    <p className="text-sm font-medium text-green-700">All lessons completed</p>
+                  )}
+                  <CancelEnrollment
+                    courseId={course.id}
+                    enrollmentId={Number(id)}
+                    title={course.title}
+                  />
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </>

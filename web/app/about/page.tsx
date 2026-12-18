@@ -1,16 +1,19 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "About" };
+
 export default function AboutPage() {
   return (
-    <div>
+    <div className="flex max-w-2xl flex-col gap-3">
       <h1 className="text-2xl font-bold">About this project</h1>
       <p>
-        This catalog is the semester project for the Advanced Web Technologies
-        course. It lists every course in the program with its description,
-        credits, and likes.
+        The course catalog is the final project of the Advanced Web Technologies course. A
+        course is a series of video lessons: students enroll, watch the lessons and mark them
+        as completed, and the counters on a course page update live.
       </p>
       <p>
-        It is built with Next.js and the App Router: Server Components load the
-        data, and a single Client Component handles the like button. The course
-        data comes from a mock module that simulates a backend.
+        The frontend is built with Next.js; the backend is FastAPI with REST and GraphQL on
+        PostgreSQL. Everything runs in Docker Compose.
       </p>
     </div>
   );
