@@ -1,0 +1,9 @@
+# DEP-03: nothing secret or local goes into the image
+.env
+.env.*
+.git
+.venv
+__pycache__/
+*.pyc
+data/
+.ruff_cache/
