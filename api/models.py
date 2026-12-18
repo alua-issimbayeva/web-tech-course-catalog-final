@@ -21,6 +21,18 @@ class Course(Base):
     __table_args__ = (
         CheckConstraint("credits > 0", name="credits"),
         CheckConstraint("likes >= 0", name="likes"),
+        # FR-07: the same rules as the Pydantic schema, enforced by the database too
+        CheckConstraint(
+            "id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(id) <= 64", name="id_slug"
+        ),
+        CheckConstraint("length(title) BETWEEN 3 AND 120", name="title_length"),
+        CheckConstraint("length(description) <= 2000", name="description_length"),
+        CheckConstraint("level IN ('beginner', 'intermediate', 'advanced')", name="level"),
+        # API-06: the catalog filters by level and is_elective and sorts by likes or title
+        Index(None, "level"),
+        Index(None, "is_elective"),
+        Index(None, "likes"),
+        Index(None, "title"),
     )
 
     id: Mapped[str] = mapped_column(primary_key=True)

@@ -227,3 +227,51 @@ def course_detail(db: Session, course_id: str) -> dict:
     if row is None:
         raise ServiceError("course-not-found", "Course not found")
     return _course_view(*row)
+
+
+# --- course management (admin, FR-07) ------------------------------------------
+
+COURSE_CREATE_ERRORS = {"courses_pkey": ("course-id-taken", "A course with this id already exists")}
+# the same constraint as on enroll, but here it means the course still has students
+COURSE_DELETE_ERRORS = {
+    "enrollments_course_id_fkey": (
+        "course-has-enrollments",
+        "The course has enrollments: cancel them before deleting the course",
+    )
+}
+
+
+def create_course(db: Session, data: dict) -> Course:
+    course = Course(**data)
+    db.add(course)
+    commit(db, COURSE_CREATE_ERRORS)
+    return course
+
+
+def update_course(db: Session, course_id: str, data: dict) -> Course:
+    course = get_course(db, course_id)
+    for name, value in data.items():
+        setattr(course, name, value)
+    commit(db)
+    return course
+
+
+def delete_course(db: Session, course_id: str) -> None:
+    """Delete a course without enrollments; its lessons go with it (CASCADE)."""
+    course = get_course(db, course_id)
+    db.delete(course)
+    commit(db, COURSE_DELETE_ERRORS)
+
+
+# --- cancelling an enrollment (FR-06) -------------------------------------------
+
+
+def cancel_enrollment(db: Session, actor: User, enrollment_id: int) -> Enrollment:
+    """The owner or an administrator cancels; the learning progress stays (VID-05)."""
+    enrollment = db.get(Enrollment, enrollment_id)
+    if enrollment is None:
+        raise ServiceError("enrollment-not-found", "Enrollment not found")
+    require_student_access(actor, enrollment.student_id)
+    db.delete(enrollment)
+    commit(db)
+    return enrollment

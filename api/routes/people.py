@@ -1,6 +1,6 @@
 """Students and enrollments: owner or admin (SEC-01, table 5.1)."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, status
 from sqlalchemy import select
 
 import services
@@ -45,6 +45,16 @@ def enrollment_details():
 def create_enrollment(data: EnrollmentIn, db: SessionDep, user: CurrentUser):
     # the owner check lives in the service: GraphQL enroll runs the same one
     return services.enroll(db, user, data.course_id, data.student_id)
+
+
+@router.delete(
+    "/enrollments/{enrollment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Cancel an enrollment (its student or admin)",
+    responses=errors("401", "403", "404 enrollment-not-found", "422"),
+)
+def cancel_enrollment(enrollment_id: int, db: SessionDep, user: CurrentUser):
+    services.cancel_enrollment(db, user, enrollment_id)
 
 
 @router.get(
