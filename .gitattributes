@@ -1,0 +1,8 @@
+# shell scripts run inside Linux containers: always LF, even on Windows
+*.sh text eol=lf
+Dockerfile text eol=lf
+
+# binary files
+*.mp4 binary
+*.webm binary
+*.ico binary
