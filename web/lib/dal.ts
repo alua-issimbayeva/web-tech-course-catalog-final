@@ -47,6 +47,18 @@ export async function verifySession(
 }
 
 /**
+ * For admin pages: a guest goes to sign-in, a signed-in non-admin gets null and
+ * the page shows "Insufficient permissions" (table 5.4). The API checks the role
+ * again on every call; this only decides what to render.
+ */
+export async function verifyAdmin(
+  path: string,
+): Promise<{ user: CurrentUser; token: string } | null> {
+  const session = await verifySession(path);
+  return session.user.role === "admin" ? session : null;
+}
+
+/**
  * For Server Actions: the token or null. A missing or expired session is not
  * an exception here: the action answers with a redirect to /login instead.
  */

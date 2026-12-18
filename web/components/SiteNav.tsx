@@ -28,9 +28,6 @@ export async function SiteNav() {
         <Link href="/courses" className={linkClass}>
           Courses
         </Link>
-        <Link href="/filter" className={linkClass}>
-          Filter
-        </Link>
         <Link href="/about" className={linkClass}>
           About
         </Link>
@@ -40,6 +37,11 @@ export async function SiteNav() {
               My courses
             </Link>
           </>
+        )}
+        {user?.role === "admin" && (
+          <Link href="/admin/courses" className={linkClass}>
+            Admin
+          </Link>
         )}
         <span className="ml-auto flex gap-1">
           {user ? (
