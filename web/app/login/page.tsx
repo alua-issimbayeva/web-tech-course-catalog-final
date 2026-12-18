@@ -1,41 +1,25 @@
-"use client";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { getUser } from "@/lib/dal";
+import { safeNext } from "@/lib/next-path";
+import { LoginForm } from "./LoginForm";
 
-import { useActionState } from "react";
-import { login } from "./actions";
+export const metadata: Metadata = { title: "Sign in" };
 
-export default function LoginPage() {
-  const [state, action, pending] = useActionState(login, undefined);
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  const { next, reason } = await searchParams;
+  // a signed-in user has nothing to do here
+  if (await getUser()) redirect("/my-courses");
 
   return (
-    <main className="mx-auto max-w-sm p-6">
-      <h1 className="text-2xl font-bold">Log in</h1>
-      <form action={action} className="mt-4 flex flex-col gap-3">
-        <input
-          name="email"
-          type="email"
-          autoComplete="username"
-          required
-          placeholder="E-mail"
-          defaultValue={state?.email}
-          className="rounded border p-2"
-        />
-        <input
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          placeholder="Password"
-          className="rounded border p-2"
-        />
-        {state?.error && (
-          <p role="alert" className="text-red-600">
-            {state.error}
-          </p>
-        )}
-        <button disabled={pending} className="rounded bg-blue-600 p-2 text-white">
-          Log in
-        </button>
-      </form>
-    </main>
+    <div className="mx-auto max-w-sm">
+      <h1 className="text-2xl font-bold">Sign in</h1>
+      {reason === "expired" && (
+        <p role="alert" className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+          Session expired. Please sign in again.
+        </p>
+      )}
+      <LoginForm next={safeNext(next)} />
+    </div>
   );
 }
