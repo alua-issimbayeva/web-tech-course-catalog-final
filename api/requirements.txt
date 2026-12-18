@@ -1,8 +1,15 @@
-fastapi[standard]
-sqlalchemy
-psycopg[binary]
-alembic
-pydantic-settings
-strawberry-graphql[fastapi]
-pyjwt
-pwdlib[argon2]
+# Exact versions (DEP-03). Upgrade on purpose, then run pip-audit (SEC-13).
+fastapi[standard]==0.168.2
+starlette==1.7.0
+uvicorn[standard]==0.54.0
+pydantic==2.13.5
+pydantic-settings==2.16.4
+email-validator==2.3.0
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
+alembic==1.20.1
+strawberry-graphql[fastapi]==0.346.1
+pyjwt==2.15.1
+pwdlib[argon2]==0.4.2
+openai==3.72.0
+pgvector==0.5.1

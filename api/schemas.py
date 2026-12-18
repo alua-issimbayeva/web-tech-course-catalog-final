@@ -1,7 +1,12 @@
 from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from email_validator import EmailNotValidError, validate_email
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
+
+Level = Literal["beginner", "intermediate", "advanced"]
+Sort = Literal["popular", "title"]
 
 
 class CamelModel(BaseModel):
@@ -13,6 +18,31 @@ class CamelModel(BaseModel):
     )
 
 
+class InputModel(CamelModel):
+    # an unknown field is an error, not silently ignored: likes cannot be sent (FR-07)
+    model_config = ConfigDict(extra="forbid")
+
+
+def _check_email(value: str) -> str:
+    # syntax only, no DNS lookup; test_environment allows the reserved .test
+    # domain that check_all.py uses for its users (QA-02)
+    try:
+        result = validate_email(value, check_deliverability=False, test_environment=True)
+    except EmailNotValidError as exc:
+        raise ValueError(str(exc)) from None
+    # one spelling per address (FR-03)
+    return result.normalized.lower()
+
+
+Email = Annotated[str, StringConstraints(max_length=254), AfterValidator(_check_email)]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+# SEC-02: length only, no composition rules (NIST SP 800-63B-4)
+Password = Annotated[str, Field(min_length=15, max_length=128)]
+
+
+# --- courses -----------------------------------------------------------------
+
+
 class CourseOut(CamelModel):
     id: str
     title: str
@@ -21,21 +51,32 @@ class CourseOut(CamelModel):
     is_elective: bool
     likes: int
     level: str
+    enrolled_count: int = 0
 
 
-class StudentIn(CamelModel):
-    # repeats the CHECK in the database: Pydantic answers 422 before the database
-    name: str = Field(min_length=2)
-    email: EmailStr
-
-
-class StudentOut(StudentIn):
-    id: int
-
-
-class EnrollmentIn(CamelModel):
+class CourseStats(CamelModel):
     course_id: str
-    student_id: int
+    enrolled: int
+
+
+# --- students and enrollments -------------------------------------------------
+
+
+class StudentIn(InputModel):
+    name: Name
+    email: Email
+
+
+class StudentOut(CamelModel):
+    id: int
+    name: str
+    email: str
+
+
+class EnrollmentIn(InputModel):
+    course_id: str
+    # a student may leave it out: their own profile is taken from the token
+    student_id: int | None = None
 
 
 class EnrollmentOut(CamelModel):
@@ -50,15 +91,13 @@ class EnrollmentDetail(EnrollmentOut):
     student_name: str
 
 
-class CourseStats(CamelModel):
-    course_id: str
-    enrolled: int
+# --- sign-in -----------------------------------------------------------------
 
 
-class Stats(CamelModel):
-    total: int
-    total_credits: int
-    electives: int
+class RegisterIn(InputModel):
+    email: Email
+    name: Name
+    password: Password
 
 
 class Token(BaseModel):
@@ -66,11 +105,13 @@ class Token(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
+    expires_in: int
 
 
 class UserOut(CamelModel):
     # a whitelist: password_hash is deliberately absent
     id: int
-    email: EmailStr
+    email: str
     role: str
     student_id: int | None
+    name: str | None = None

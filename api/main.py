@@ -1,172 +1,42 @@
-from typing import Annotated, Literal
+"""The application: middleware, error handlers and the route modules."""
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
-import auth
 import counter
+import logs  # noqa: F401  (configures logging before anything logs)
 import problem
-import services
-from auth import AdminUser, CurrentUser, can_access_student
-from db import get_db
+from config import settings
 from graphql_api import graphql_app
-from models import Course, Enrollment, Student
-from schemas import (
-    CourseOut,
-    CourseStats,
-    EnrollmentDetail,
-    EnrollmentIn,
-    EnrollmentOut,
-    Stats,
-    StudentIn,
-    StudentOut,
-    UserOut,
-)
+from routes import auth, courses, health, people
 
-app = FastAPI(title="Course Catalog API")
+# SEC-11: no documentation and no schema in production
+docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.is_production else {}
+
+app = FastAPI(
+    title="Course Catalog API",
+    description="REST and GraphQL API of the course catalog.",
+    version="1.0.0",
+    **docs,
+)
 problem.install(app)
 counter.install(app)
 
 app.add_middleware(
     CORSMiddleware,
-    # an origin: scheme + host + port, no path and no trailing slash
-    allow_origins=["http://localhost:3000"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    # SEC-08: one exact origin from FRONTEND_ORIGIN, never "*"
+    allow_origins=[settings.frontend_origin],
+    # the API does not use cookies; tokens go in the Authorization header,
+    # and only the Next.js server sends them
+    allow_credentials=False,
+    # the browser calls the API directly only for public reads
+    allow_methods=["GET"],
+    allow_headers=[],
+    expose_headers=["X-Total-Count"],
 )
 
-SessionDep = Annotated[Session, Depends(get_db)]
-
+app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(courses.router)
+app.include_router(people.router)
 app.include_router(graphql_app, prefix="/graphql")
-
-
-def pagination(
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
-):
-    return {"offset": (page - 1) * page_size, "limit": page_size}
-
-
-@app.get("/")
-def read_root():
-    return {"message": "Course Catalog API is running"}
-
-
-@app.get("/me", response_model=UserOut)
-def read_me(user: CurrentUser):
-    return user
-
-
-@app.get("/courses", response_model=list[CourseOut])
-def list_courses(
-    db: SessionDep,
-    is_elective: bool | None = None,
-    level: str | None = None,
-    sort: Literal["popular", "title"] = "popular",
-    q: str | None = None,
-    p: dict = Depends(pagination),
-):
-    stmt = select(Course)
-    # "is not None" so that ?is_elective=false still filters
-    if is_elective is not None:
-        stmt = stmt.where(Course.is_elective == is_elective)
-    if level is not None:
-        stmt = stmt.where(Course.level == level)
-    if q:
-        stmt = stmt.where(Course.title.icontains(q))
-    if sort == "title":
-        stmt = stmt.order_by(Course.title)
-    else:
-        # id as the second key: equal like counts keep a stable order across pages
-        stmt = stmt.order_by(Course.likes.desc(), Course.id)
-    stmt = stmt.limit(p["limit"]).offset(p["offset"])
-    return db.scalars(stmt).all()
-
-
-@app.get("/stats", response_model=Stats)
-def get_stats(db: SessionDep):
-    stmt = select(
-        func.count(Course.id).label("total"),
-        func.coalesce(func.sum(Course.credits), 0).label("total_credits"),
-        func.count().filter(Course.is_elective).label("electives"),
-    )
-    return db.execute(stmt).one()
-
-
-@app.get("/courses/{course_id}", response_model=CourseOut)
-def get_course(course_id: str, db: SessionDep):
-    course = db.get(Course, course_id)
-    if course is None:
-        raise services.ServiceError("COURSE_NOT_FOUND", "Course not found")
-    return course
-
-
-@app.post("/courses/{course_id}/like", response_model=CourseOut)
-def like_course(course_id: str, db: SessionDep):
-    return services.like_course(db, course_id)
-
-
-@app.post("/students", response_model=StudentOut, status_code=201)
-def create_student(data: StudentIn, db: SessionDep):
-    return services.create_student(db, data.name, data.email)
-
-
-@app.post("/enrollments", response_model=EnrollmentOut, status_code=201)
-def create_enrollment(data: EnrollmentIn, db: SessionDep, user: CurrentUser):
-    # owner check (BOLA): studentId comes from the request body, so it is checked
-    if not can_access_student(user, data.student_id):
-        raise HTTPException(403, "You can enroll only yourself")
-    return services.enroll(db, data.course_id, data.student_id)
-
-
-def enrollment_details():
-    # the query itself, not rows: callers can add a where() before running it
-    return (
-        select(
-            Enrollment.id,
-            Enrollment.course_id,
-            Course.title.label("course_title"),
-            Enrollment.student_id,
-            Student.name.label("student_name"),
-            Enrollment.enrolled_at,
-        )
-        .join(Enrollment.course)
-        .join(Enrollment.student)
-        .order_by(Enrollment.id)
-    )
-
-
-@app.get("/enrollments", response_model=list[EnrollmentDetail])
-def list_enrollments(db: SessionDep, _: AdminUser):
-    return db.execute(enrollment_details()).all()
-
-
-@app.get("/students/{student_id}", response_model=StudentOut)
-def get_student(student_id: int, db: SessionDep):
-    student = db.get(Student, student_id)
-    if student is None:
-        raise services.ServiceError("STUDENT_NOT_FOUND", "Student not found")
-    return student
-
-
-@app.get("/students/{student_id}/enrollments", response_model=list[EnrollmentDetail])
-def list_student_enrollments(student_id: int, db: SessionDep):
-    stmt = enrollment_details().where(Enrollment.student_id == student_id)
-    return db.execute(stmt).all()
-
-
-@app.get("/stats/courses", response_model=list[CourseStats])
-def course_stats(db: SessionDep):
-    # LEFT JOIN keeps courses without enrollments; count(Enrollment.id), not
-    # count(*), so that such a course gets 0 rather than 1
-    enrolled = func.count(Enrollment.id).label("enrolled")
-    stmt = (
-        select(Course.id.label("course_id"), enrolled)
-        .outerjoin(Course.enrollments)
-        .group_by(Course.id)
-        .order_by(enrolled.desc(), Course.id)
-    )
-    return db.execute(stmt).all()

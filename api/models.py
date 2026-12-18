@@ -5,6 +5,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Identity,
+    Index,
     UniqueConstraint,
     func,
     text,
@@ -41,9 +42,9 @@ class Student(Base):
         CheckConstraint("length(name) >= 2", name="name"),
         # Lab 6 bonus 5: this constraint was named by hand in schema.sql and does
         # not follow the "_check" pattern, so conv() keeps the name as it is.
-        CheckConstraint(
-            "position('@' IN email) > 1", name=conv("students_email_format")
-        ),
+        CheckConstraint("position('@' IN email) > 1", name=conv("students_email_format")),
+        # FR-03: A@x.kz and a@x.kz are one address; the database refuses upper case
+        CheckConstraint("email = lower(email)", name="email_lower"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -60,9 +61,7 @@ class Enrollment(Base):
     __table_args__ = (UniqueConstraint("course_id", "student_id"),)
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
-    course_id: Mapped[str] = mapped_column(
-        ForeignKey("courses.id", ondelete="RESTRICT")
-    )
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="RESTRICT"))
     student_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("students.id", ondelete="CASCADE"), index=True
     )
@@ -74,7 +73,10 @@ class Enrollment(Base):
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("role IN ('student', 'admin')", name="role"),)
+    __table_args__ = (
+        CheckConstraint("role IN ('student', 'admin')", name="role"),
+        CheckConstraint("email = lower(email)", name="email_lower"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     email: Mapped[str] = mapped_column(unique=True)
@@ -86,3 +88,21 @@ class User(Base):
     student_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("students.id", ondelete="SET NULL"), unique=True
     )
+
+    student: Mapped["Student | None"] = relationship()
+
+
+class RateEvent(Base):
+    """One counted attempt: a failed sign-in or an AI request (SEC-03, AI-04).
+
+    The counter lives in PostgreSQL, not in process memory: it survives a restart
+    and would be shared by several API instances.
+    """
+
+    __tablename__ = "rate_events"
+    __table_args__ = (Index(None, "key", "created_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    # "login:<e-mail>" or "ai:<user id>"
+    key: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
