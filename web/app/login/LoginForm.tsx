@@ -10,7 +10,7 @@ export function LoginForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState(login, undefined);
 
   return (
-    <form action={action} className="mt-4 flex flex-col gap-4">
+    <form action={action} className="mt-8 flex flex-col gap-5">
       <input type="hidden" name="next" value={next} />
       <FormField
         name="email"
@@ -32,12 +32,12 @@ export function LoginForm({ next }: { next: string }) {
           {state.error}
         </p>
       )}
-      <Button type="submit" disabled={pending} size="lg">
+      <Button type="submit" disabled={pending} size="lg" className="mt-1 w-full">
         {pending ? "Signing in…" : "Sign in"}
       </Button>
-      <p className="text-sm">
+      <p className="text-center text-sm text-muted-foreground">
         No account?{" "}
-        <Link href={`/register?next=${encodeURIComponent(next)}`} className="underline">
+        <Link href={`/register?next=${encodeURIComponent(next)}`} className="link">
           Register
         </Link>
       </p>

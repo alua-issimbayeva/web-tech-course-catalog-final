@@ -13,7 +13,7 @@ export function RegisterForm({ next }: { next: string }) {
   return (
     // the browser checks required, type and length first (client validation);
     // the API checks everything again and its errors appear next to the fields
-    <form action={action} className="mt-4 flex flex-col gap-4">
+    <form action={action} className="mt-8 flex flex-col gap-5">
       <input type="hidden" name="next" value={next} />
       <FormField
         name="name"
@@ -50,12 +50,12 @@ export function RegisterForm({ next }: { next: string }) {
           {state.error}
         </p>
       )}
-      <Button type="submit" disabled={pending} size="lg">
+      <Button type="submit" disabled={pending} size="lg" className="mt-1 w-full">
         {pending ? "Creating the account…" : "Create account"}
       </Button>
-      <p className="text-sm">
+      <p className="text-center text-sm text-muted-foreground">
         Already registered?{" "}
-        <Link href={`/login?next=${encodeURIComponent(next)}`} className="underline">
+        <Link href={`/login?next=${encodeURIComponent(next)}`} className="link">
           Sign in
         </Link>
       </p>

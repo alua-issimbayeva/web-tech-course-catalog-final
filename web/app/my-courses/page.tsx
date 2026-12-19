@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { CircleCheck, CirclePlay, Inbox } from "lucide-react";
 import { CancelEnrollment } from "@/components/CancelEnrollment";
 import { Loading } from "@/components/Loading";
+import { CourseIcon } from "@/components/CourseIcon";
 import { ProgressBar } from "@/components/ProgressBar";
+import { buttonVariants } from "@/components/ui/button";
 import { verifySession } from "@/lib/dal";
 import { clock } from "@/lib/format";
 import { gql } from "@/lib/graphql";
@@ -58,8 +61,13 @@ export default async function MyCoursesPage() {
   const { token } = await verifySession("/my-courses");
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">My courses</h1>
+    <div className="flex flex-col gap-8">
+      <header className="flex flex-col gap-4">
+        <p className="eyebrow">Your learning</p>
+        <h1 className="text-5xl leading-none font-normal tracking-[-0.05em] text-primary sm:text-7xl">
+          My courses
+        </h1>
+      </header>
       <Suspense fallback={<Loading label="Loading your courses…" />}>
         <MyCoursesList token={token} />
       </Suspense>
@@ -74,31 +82,42 @@ async function MyCoursesList({ token }: { token: string }) {
   return (
     <>
       {!me.student ? (
-        <p>This account has no student profile, so it has no enrollments.</p>
+        <p className="surface p-6 text-muted-foreground">
+          This account has no student profile, so it has no enrollments.
+        </p>
       ) : enrollments.length === 0 ? (
-        <div className="rounded-md border border-dashed p-6 text-center">
+        <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-input bg-card/60 px-6 py-14 text-center">
+          <Inbox aria-hidden className="size-10 text-primary/60" strokeWidth={1.5} />
           <p>You are not enrolled in any course yet.</p>
-          <Link href="/courses" className="underline">
+          <Link href="/courses" className={buttonVariants({ size: "lg" })}>
             Browse the catalog
           </Link>
         </div>
       ) : (
-        <ul className="flex flex-col gap-3">
+        <ul className="grid gap-4 lg:grid-cols-2">
           {enrollments.map(({ id, enrolledAt, course, progress }) => {
             const courseHref = `/courses/${encodeURIComponent(course.id)}`;
             const next = progress.nextLessonId;
             // resume where you left off: the lesson watched last, at its second
             const resume = progress.resumeLessonId;
             return (
-              <li key={id} className="flex flex-col gap-3 rounded-lg border p-4">
-                <div>
-                  <Link href={courseHref} className="text-lg font-semibold underline">
-                    {course.title}
-                  </Link>
-                  <p className="text-sm capitalize text-slate-600">
-                    {course.level} · {course.credits} credits · enrolled on{" "}
-                    {dateFormat.format(new Date(enrolledAt))}
-                  </p>
+              <li key={id} className="surface flex flex-col gap-5 p-5 sm:p-6">
+                <div className="flex items-start gap-4">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-secondary text-primary">
+                    <CourseIcon title={course.title} id={course.id} className="size-6" />
+                  </span>
+                  <div className="flex flex-col gap-1">
+                    <Link
+                      href={courseHref}
+                      className="text-xl leading-tight tracking-[-0.025em] text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      {course.title}
+                    </Link>
+                    <p className="text-sm text-muted-foreground capitalize">
+                      {course.level} · {course.credits} credits · enrolled on{" "}
+                      {dateFormat.format(new Date(enrolledAt))}
+                    </p>
+                  </div>
                 </div>
                 {progress.totalLessons > 0 ? (
                   <ProgressBar
@@ -107,14 +126,15 @@ async function MyCoursesList({ token }: { token: string }) {
                     total={progress.totalLessons}
                   />
                 ) : (
-                  <p className="text-sm text-slate-600">No lessons yet.</p>
+                  <p className="text-sm text-muted-foreground">No lessons yet.</p>
                 )}
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-dashed border-border pt-4">
                   {resume && (
                     <Link
                       href={lessonHref(course.id, Number(resume), progress.resumeSeconds)}
-                      className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/80 focus-visible:outline-2 focus-visible:outline-blue-600"
+                      className={buttonVariants()}
                     >
+                      <CirclePlay aria-hidden />
                       {progress.resumeSeconds > 0
                         ? `Continue from ${clock(progress.resumeSeconds)}`
                         : progress.completedLessons === 0
@@ -123,7 +143,10 @@ async function MyCoursesList({ token }: { token: string }) {
                     </Link>
                   )}
                   {!next && progress.totalLessons > 0 && (
-                    <p className="text-sm font-medium text-green-700">All lessons completed</p>
+                    <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-800">
+                      <CircleCheck aria-hidden className="size-4" />
+                      All lessons completed
+                    </p>
                   )}
                   <CancelEnrollment
                     courseId={course.id}

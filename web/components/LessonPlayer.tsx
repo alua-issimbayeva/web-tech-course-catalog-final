@@ -47,7 +47,7 @@ export function LessonPlayer({ lessonId, title, startAt = 0, track = false }: Pr
 
   if (failed) {
     return (
-      <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+      <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
         The video could not be loaded. Your session may have expired: reload the page, or sign
         in again.
       </p>
@@ -69,7 +69,7 @@ export function LessonPlayer({ lessonId, title, startAt = 0, track = false }: Pr
       }}
       onTimeUpdate={() => report(false)}
       onPause={() => report(true)}
-      className="aspect-video w-full rounded-lg bg-black"
+      className="aspect-video w-full rounded-2xl bg-black shadow-[0_30px_60px_-30px_oklch(0.2_0.1_268/0.7)] ring-1 ring-black/5"
     >
       Your browser cannot play this video.
     </video>

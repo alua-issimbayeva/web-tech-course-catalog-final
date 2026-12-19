@@ -19,24 +19,34 @@ type Props = {
  */
 export function LessonList({ courseId, lessons, fullAccess, signedIn, completed, current }: Props) {
   if (lessons.length === 0) {
-    return <p className="text-slate-600">This course has no lessons yet. Check back later.</p>;
+    return (
+      <p className="rounded-2xl border border-dashed border-input bg-card/60 p-6 text-center text-muted-foreground">
+        This course has no lessons yet. Check back later.
+      </p>
+    );
   }
   const done = new Set(completed);
   return (
-    <ol className="flex flex-col divide-y rounded-lg border">
+    <ol className="surface flex flex-col divide-y divide-border overflow-hidden">
       {lessons.map((lesson) => {
         const open = fullAccess || lesson.isPreview;
         const isDone = done.has(lesson.id);
         const icon = isDone ? (
-          <CircleCheck aria-hidden className="text-green-600" />
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+            <CircleCheck aria-hidden className="size-5" />
+          </span>
         ) : open ? (
-          <CirclePlay aria-hidden className="text-blue-600" />
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-primary">
+            <CirclePlay aria-hidden className="size-5" />
+          </span>
         ) : (
-          <Lock aria-hidden className="text-slate-400" />
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground/70">
+            <Lock aria-hidden className="size-4" />
+          </span>
         );
         const title = (
           <>
-            <span className="text-slate-600">{lesson.position}.</span> {lesson.title}
+            <span className="mr-1 text-muted-foreground tabular-nums">{lesson.position}.</span> {lesson.title}
           </>
         );
         const status = [
@@ -50,28 +60,29 @@ export function LessonList({ courseId, lessons, fullAccess, signedIn, completed,
           <li
             key={lesson.id}
             aria-current={lesson.id === current ? "page" : undefined}
-            className="flex items-center gap-3 px-4 py-3 aria-[current=page]:bg-blue-50"
+            className="relative flex items-center gap-4 px-4 py-3.5 transition-colors sm:px-5 has-[a:hover]:bg-accent/60 aria-[current=page]:bg-secondary/80 aria-[current=page]:shadow-[inset_3px_0_0_var(--primary)]"
           >
             {icon}
-            <span className="flex-1">
+            <span className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-1">
               {open ? (
                 <Link
                   href={`/courses/${encodeURIComponent(courseId)}/lessons/${lesson.id}`}
-                  className="underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-blue-600"
+                  // the whole row is the click target
+                  className="font-medium text-foreground transition-colors after:absolute after:inset-0 hover:text-primary focus-visible:outline-none focus-visible:after:rounded-sm focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
                 >
                   {title}
                 </Link>
               ) : (
-                title
+                <span className="text-muted-foreground">{title}</span>
               )}
               {status && (
-                <span className="ml-2 text-xs text-slate-600">
-                  ({status}
-                  {lesson.isPreview && !signedIn && ", sign in to watch"})
+                <span className={isDone ? "chip bg-emerald-50 text-emerald-800" : "chip"}>
+                  {status}
+                  {lesson.isPreview && !signedIn && ", sign in to watch"}
                 </span>
               )}
             </span>
-            <span className="text-sm tabular-nums text-slate-600">
+            <span className="text-sm text-muted-foreground tabular-nums">
               {clock(lesson.durationSeconds)}
             </span>
           </li>

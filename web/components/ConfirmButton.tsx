@@ -32,8 +32,12 @@ export function ConfirmButton({
     );
   }
   return (
-    <span role="group" aria-label={question} className="flex flex-wrap items-center gap-2">
-      <span className="text-sm">{question}</span>
+    <span
+      role="group"
+      aria-label={question}
+      className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/20 bg-destructive/5 py-1.5 pr-1.5 pl-3"
+    >
+      <span className="text-sm text-foreground">{question}</span>
       <Button
         variant="destructive"
         autoFocus

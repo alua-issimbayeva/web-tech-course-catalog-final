@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Forbidden } from "@/components/Forbidden";
+import { buttonVariants } from "@/components/ui/button";
 import { getCourse } from "@/lib/catalog";
 import { verifyAdmin } from "@/lib/dal";
 import { clock, fileSize } from "@/lib/format";
@@ -33,13 +34,13 @@ export default async function AdminLessonsPage({ params, searchParams }: Props) 
   const maxMb = maxVideoMb();
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <Link href="/admin/courses" className="text-sm underline">
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-4">
+        <Link href="/admin/courses" className="link self-start text-sm">
           ← All courses
         </Link>
-        <h1 className="text-2xl font-bold">Lessons: {course.title}</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="page-title">Lessons: {course.title}</h1>
+        <p className="max-w-2xl text-sm text-muted-foreground">
           Videos: MP4 or WebM, at most {maxMb} MB. A lesson without a video is a draft that only
           the administrator sees.
         </p>
@@ -62,32 +63,32 @@ export default async function AdminLessonsPage({ params, searchParams }: Props) 
       />
 
       {lessons.length === 0 ? (
-        <p className="text-slate-600">No lessons yet: add the first one with the form above.</p>
+        <p className="text-muted-foreground">No lessons yet: add the first one with the form above.</p>
       ) : (
-        <div className="relative overflow-x-auto rounded-lg border">
+        <div className="surface relative overflow-x-auto">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Lessons of {course.title}</caption>
-            <thead className="bg-slate-50">
+            <thead className="border-b border-border bg-muted/70 text-xs tracking-wide text-muted-foreground uppercase">
               <tr>
-                <th scope="col" className="px-3 py-2">#</th>
-                <th scope="col" className="px-3 py-2">Title</th>
-                <th scope="col" className="px-3 py-2">Duration</th>
-                <th scope="col" className="px-3 py-2">Video</th>
-                <th scope="col" className="px-3 py-2">Preview</th>
-                <th scope="col" className="px-3 py-2">
+                <th scope="col" className="px-4 py-3 font-medium">#</th>
+                <th scope="col" className="px-4 py-3 font-medium">Title</th>
+                <th scope="col" className="px-4 py-3 font-medium">Duration</th>
+                <th scope="col" className="px-4 py-3 font-medium">Video</th>
+                <th scope="col" className="px-4 py-3 font-medium">Preview</th>
+                <th scope="col" className="px-4 py-3 font-medium">
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {lessons.map((lesson) => (
-                <tr key={lesson.id} className="align-top">
-                  <td className="px-3 py-2 tabular-nums">{lesson.position}</td>
-                  <td className="px-3 py-2">
+                <tr key={lesson.id} className="align-top transition-colors hover:bg-accent/40">
+                  <td className="px-4 py-3 tabular-nums">{lesson.position}</td>
+                  <td className="px-4 py-3">
                     {lesson.hasVideo ? (
                       <Link
                         href={`/courses/${encodeURIComponent(course.id)}/lessons/${lesson.id}`}
-                        className="underline"
+                        className="link"
                       >
                         {lesson.title}
                       </Link>
@@ -95,22 +96,24 @@ export default async function AdminLessonsPage({ params, searchParams }: Props) 
                       lesson.title
                     )}
                   </td>
-                  <td className="px-3 py-2 tabular-nums">{clock(lesson.durationSeconds)}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-4 py-3 tabular-nums">{clock(lesson.durationSeconds)}</td>
+                  <td className="px-4 py-3">
                     {lesson.hasVideo && lesson.videoSize !== null ? (
                       `${lesson.videoType?.toUpperCase()}, ${fileSize(lesson.videoSize)}`
                     ) : (
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">
+                      <span className="chip bg-amber-100 text-amber-900">
                         no video
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2">{lesson.isPreview ? "yes" : "no"}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-4 py-3">
+                    {lesson.isPreview ? <span className="chip">yes</span> : <span className="text-muted-foreground">no</span>}
+                  </td>
+                  <td className="px-4 py-3">
                     <div className="flex flex-wrap items-start gap-2">
                       <Link
                         href={`${here}?edit=${lesson.id}`}
-                        className="rounded-lg border px-2.5 py-1.5 hover:bg-slate-50"
+                        className={buttonVariants({ variant: "outline" })}
                       >
                         Edit
                       </Link>

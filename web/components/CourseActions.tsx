@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { CircleCheck, Heart, Users } from "lucide-react";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { Button } from "@/components/ui/button";
 import { useCourseEvents, type LiveStatus } from "@/components/useCourseEvents";
@@ -23,7 +24,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 const STATUS_TEXT: Record<LiveStatus, string> = {
   off: "",
   connecting: "connecting…",
-  online: "● online",
+  online: "online",
   reconnecting: "reconnecting…",
 };
 
@@ -71,8 +72,8 @@ export function CourseActions({
 
   if (deleted) {
     return (
-      <p role="alert" className="rounded-md bg-amber-50 p-3 text-amber-900">
-        This course has just been deleted. <Link href="/courses" className="underline">Back to the catalog</Link>
+      <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+        This course has just been deleted. <Link href="/courses" className="font-medium underline underline-offset-4">Back to the catalog</Link>
       </p>
     );
   }
@@ -113,40 +114,64 @@ export function CourseActions({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-6">
-        <dl className="flex gap-6" aria-live="polite">
-          <div>
-            <dt className="text-sm text-slate-600">Likes</dt>
-            <dd className="text-xl font-semibold">{likes}</dd>
+    <div className="surface flex flex-col gap-5 p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <dl className="flex flex-wrap gap-3" aria-live="polite">
+          <div className="min-w-36 rounded-xl bg-secondary/70 px-4 py-3">
+            <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Heart aria-hidden className="size-3.5" />
+              Likes
+            </dt>
+            <dd className="mt-1 text-3xl leading-none tracking-[-0.04em] text-primary tabular-nums">
+              {likes}
+            </dd>
           </div>
-          <div>
-            <dt className="text-sm text-slate-600">Enrolled students</dt>
-            <dd className="text-xl font-semibold">{enrolledCount}</dd>
+          <div className="min-w-36 rounded-xl bg-secondary/70 px-4 py-3">
+            <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Users aria-hidden className="size-3.5" />
+              Enrolled students
+            </dt>
+            <dd className="mt-1 text-3xl leading-none tracking-[-0.04em] text-primary tabular-nums">
+              {enrolledCount}
+            </dd>
           </div>
         </dl>
         {status !== "off" && (
           <p
             role="status"
-            className={`text-xs ${status === "online" ? "text-green-700" : "text-amber-700"}`}
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs ${
+              status === "online"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-amber-200 bg-amber-50 text-amber-800"
+            }`}
           >
+            <span
+              aria-hidden="true"
+              className={`size-2 rounded-full ${
+                status === "online" ? "animate-pulse bg-emerald-500" : "bg-amber-500"
+              }`}
+            />
             Live updates: {STATUS_TEXT[status]}
           </p>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" onClick={like} disabled={liking}>
-          {liking ? "Liking…" : "❤ Like"}
+        <Button variant="outline" size="lg" onClick={like} disabled={liking}>
+          <Heart aria-hidden />
+          {liking ? "Liking…" : "Like"}
         </Button>
         {enrollmentId === null ? (
           canEnroll && (
-            <Button onClick={enroll} disabled={enrolling}>
+            <Button size="lg" onClick={enroll} disabled={enrolling}>
               {enrolling ? "Enrolling…" : "Enroll"}
             </Button>
           )
         ) : (
           <>
-            <p className="text-sm font-medium text-green-700">You are enrolled</p>
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-800">
+              <CircleCheck aria-hidden className="size-4" />
+              You are enrolled
+            </p>
             <ConfirmButton
               label="Cancel enrollment"
               question="Cancel your enrollment? Your progress is kept."
