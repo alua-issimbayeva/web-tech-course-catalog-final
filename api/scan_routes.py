@@ -34,7 +34,7 @@ for method, path in routes:
     # while the protection fires before the route.
     url = BASE + re.sub(r"\{[^}]+\}", "0", path)
     codes = []
-    for role, token in ROLES.items():
+    for token in ROLES.values():
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         body = {} if method == "POST" else None
         codes.append(httpx.request(method, url, json=body, headers=headers).status_code)

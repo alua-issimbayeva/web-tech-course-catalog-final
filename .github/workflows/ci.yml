@@ -1,0 +1,91 @@
+# QA-05: lint and build both halves, then bring the whole stack up and check it from
+# outside. SEC-10: scan the whole git history for secrets.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # every commit, not only the last one
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  api:
+    name: api lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: api/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff check --config ruff.toml ../check_all.py
+
+  web:
+    name: web lint and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  stack:
+    name: compose and check_all
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    env:
+      MAX_VIDEO_MB: "2" # a small limit keeps the 413 checks quick
+    steps:
+      - uses: actions/checkout@v5
+      - name: settings from the example, with the small video limit
+        run: |
+          cp .env.example .env
+          sed -i "s/^MAX_VIDEO_MB=.*/MAX_VIDEO_MB=$MAX_VIDEO_MB/" .env
+      - name: start the stack
+        run: docker compose up --build --wait
+      - name: models and migrations agree
+        run: docker compose exec -T api alembic check
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: install the check dependencies
+        run: pip install $(grep -E '^(httpx|websockets)==' api/requirements-dev.txt)
+      - name: check_all.py
+        run: python check_all.py
+      - name: logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: stop
+        if: always()
+        run: docker compose down -v
