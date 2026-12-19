@@ -6,6 +6,8 @@ checks. A function raises ServiceError for a business-rule refusal (404, 409,
 for a permission refusal (REST 403, GraphQL error).
 """
 
+from datetime import datetime
+
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -15,7 +17,7 @@ import assistant
 import realtime
 import videos
 from errors import AccessDenied, ServiceError
-from models import Course, Enrollment, Lesson, LessonProgress, Student, User
+from models import Course, Enrollment, Lesson, LessonPosition, LessonProgress, Student, User
 from security import password_hash
 
 __all__ = ["AccessDenied", "ServiceError"]
@@ -425,18 +427,80 @@ def set_progress(db: Session, actor: User, lesson_id: int, completed: bool) -> L
     return lesson
 
 
-def progress_view(lesson_ids: list[int], done: set[int]) -> dict:
-    """completedLessonIds, completedLessons, totalLessons, percent, nextLessonId."""
+# lesson id -> (the saved second, when it was saved)
+Positions = dict[int, tuple[int, datetime]]
+
+
+def progress_view(
+    lesson_ids: list[int], done: set[int], positions: Positions | None = None
+) -> dict:
+    """completedLessonIds, completedLessons, totalLessons, percent, nextLessonId,
+    and where to resume: resumeLessonId and resumeSeconds."""
     completed = [lesson_id for lesson_id in lesson_ids if lesson_id in done]
     total = len(lesson_ids)
+    next_lesson_id = next((i for i in lesson_ids if i not in done), None)
+    # the lesson watched last, unless it has been completed since: then the next one
+    watched = [
+        (positions[i][1], i) for i in lesson_ids if positions and i in positions and i not in done
+    ]
+    if watched:
+        resume_lesson_id = max(watched)[1]
+        resume_seconds = positions[resume_lesson_id][0]
+    else:
+        resume_lesson_id, resume_seconds = next_lesson_id, 0
     return {
         "completed_lesson_ids": completed,
         "completed_lessons": len(completed),
         "total_lessons": total,
         # an integer; 100 only when every lesson is completed
         "percent": len(completed) * 100 // total if total else 0,
-        "next_lesson_id": next((i for i in lesson_ids if i not in done), None),
+        "next_lesson_id": next_lesson_id,
+        "resume_lesson_id": resume_lesson_id,
+        "resume_seconds": resume_seconds,
     }
+
+
+def positions_of(db: Session, student_id: int, lesson_ids: list[int]) -> Positions:
+    stmt = select(
+        LessonPosition.lesson_id, LessonPosition.position_seconds, LessonPosition.updated_at
+    ).where(LessonPosition.student_id == student_id, LessonPosition.lesson_id.in_(lesson_ids))
+    return {lesson_id: (seconds, at) for lesson_id, seconds, at in db.execute(stmt)}
+
+
+def can_save_position(db: Session, actor: User, lesson: Lesson) -> bool:
+    """The same rule as completion marks: only a student enrolled in the course."""
+    return actor.student_id is not None and is_enrolled(db, actor.student_id, lesson.course_id)
+
+
+def save_position(db: Session, actor: User, lesson_id: int, seconds: int) -> None:
+    """Resume where you left off: store the second the player reached."""
+    lesson = get_lesson(db, actor, lesson_id)
+    if not can_save_position(db, actor, lesson):
+        raise AccessDenied("Only a student enrolled in the course can save their place")
+    # from 0 to the lesson's duration; the player may report a little past the
+    # duration the administrator entered, so the end is clamped, not refused
+    seconds = min(seconds, lesson.duration_seconds)
+    stmt = pg_insert(LessonPosition).values(
+        student_id=actor.student_id, lesson_id=lesson.id, position_seconds=seconds
+    )
+    db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[LessonPosition.student_id, LessonPosition.lesson_id],
+            set_={"position_seconds": seconds, "updated_at": func.now()},
+        )
+    )
+    commit(db)
+
+
+def my_position(db: Session, actor: User, lesson: Lesson) -> int | None:
+    """The caller's own saved second in a lesson; nobody else's is ever returned."""
+    if actor.student_id is None:
+        return None
+    return db.scalar(
+        select(LessonPosition.position_seconds).where(
+            LessonPosition.student_id == actor.student_id, LessonPosition.lesson_id == lesson.id
+        )
+    )
 
 
 def course_progress(db: Session, actor: User, course_id: str) -> dict:
@@ -459,4 +523,4 @@ def course_progress(db: Session, actor: User, course_id: str) -> dict:
             )
         )
     )
-    return progress_view(lesson_ids, done)
+    return progress_view(lesson_ids, done, positions_of(db, actor.student_id, lesson_ids))

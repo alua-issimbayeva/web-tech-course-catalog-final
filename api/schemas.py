@@ -183,6 +183,10 @@ class LessonDetailOut(LessonPublicOut):
     course_id: str
     description: str
     has_video: bool
+    # resume where you left off: the caller's own place, never anyone else's
+    position_seconds: int | None = None
+    # whether the player should report the place (an enrolled student)
+    tracks_position: bool = False
 
 
 class ProgressIn(InputModel):
@@ -195,6 +199,20 @@ class CourseProgressOut(CamelModel):
     total_lessons: int
     percent: int
     next_lesson_id: int | None
+    # the lesson and second to continue from: the last one watched, else the next
+    resume_lesson_id: int | None
+    resume_seconds: int
+
+
+class PositionIn(InputModel):
+    position_seconds: Annotated[int, Field(ge=0, le=21600)]
+
+
+class SimilarCourseOut(CamelModel):
+    course_id: str
+    title: str
+    level: Level
+    score: float
 
 
 # --- real time (RT-02) -----------------------------------------------------------
