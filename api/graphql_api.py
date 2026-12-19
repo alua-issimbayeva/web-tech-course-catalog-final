@@ -29,7 +29,7 @@ import services
 from auth import get_optional_user
 from config import settings
 from db import get_db
-from models import Course, Enrollment, Student, User
+from models import Course, Enrollment, Lesson, LessonProgress, Student, User
 from services import AccessDenied, can_access_student
 
 
@@ -82,6 +82,38 @@ def enrolled_count_loader(db: Session) -> DataLoader:
     return DataLoader(load_fn=load)
 
 
+def video_lessons_loader(db: Session) -> DataLoader:
+    """Lessons with a video of many courses in one query, in order (VID-01)."""
+
+    async def load(course_ids: list[str]) -> list[list[Lesson]]:
+        stmt = (
+            select(Lesson)
+            .where(Lesson.course_id.in_(course_ids), Lesson.video_key.is_not(None))
+            .order_by(Lesson.position, Lesson.id)
+        )
+        groups = defaultdict(list)
+        for lesson in db.scalars(stmt):
+            groups[lesson.course_id].append(lesson)
+        return [groups[course_id] for course_id in course_ids]
+
+    return DataLoader(load_fn=load)
+
+
+def completed_loader(db: Session) -> DataLoader:
+    """The completed lesson ids of many students in one query."""
+
+    async def load(student_ids: list[int]) -> list[set[int]]:
+        stmt = select(LessonProgress.student_id, LessonProgress.lesson_id).where(
+            LessonProgress.student_id.in_(student_ids)
+        )
+        groups = defaultdict(set)
+        for student_id, lesson_id in db.execute(stmt):
+            groups[student_id].add(lesson_id)
+        return [groups[student_id] for student_id in student_ids]
+
+    return DataLoader(load_fn=load)
+
+
 class Context(BaseContext):
     """Per request: the session, the user, and the loaders live for one request."""
 
@@ -94,6 +126,8 @@ class Context(BaseContext):
         self.enrollments_of_course = batch_loader(db, Enrollment.course_id, many=True)
         self.enrollments_of_student = batch_loader(db, Enrollment.student_id, many=True)
         self.enrolled_count = enrolled_count_loader(db)
+        self.video_lessons = video_lessons_loader(db)
+        self.completed = completed_loader(db)
 
 
 def get_context(
@@ -137,6 +171,34 @@ class IsSelfOrAdmin(BasePermission):
         return user is not None and can_access_student(user, int(source.id))
 
 
+class IsEnrollmentOwnerOrAdmin(BasePermission):
+    """For Enrollment fields: source is the enrollment row."""
+
+    message = "Not allowed to read this field"
+
+    def has_permission(self, source, info: Info, **kwargs) -> bool:
+        user = info.context.user
+        return user is not None and can_access_student(user, source.student_id)
+
+
+@strawberry.type(name="Lesson", description="The public fields of a lesson with a video")
+class LessonType:
+    id: strawberry.ID
+    position: int
+    title: str
+    duration_seconds: int
+    is_preview: bool
+
+
+@strawberry.type(name="Progress")
+class ProgressType:
+    completed_lesson_ids: list[strawberry.ID]
+    completed_lessons: int
+    total_lessons: int
+    percent: int
+    next_lesson_id: strawberry.ID | None
+
+
 @strawberry.type(name="Course")
 class CourseType:
     id: strawberry.ID
@@ -150,6 +212,29 @@ class CourseType:
     @strawberry.field(description="The number of enrolled students, open to all")
     async def enrolled_count(self, info: Info) -> int:
         return await info.context.enrolled_count.load(self.id)
+
+    @strawberry.field(description="Lessons with a video, in order; drafts do not exist here")
+    async def lessons(self, info: Info) -> list[LessonType]:
+        lessons = await info.context.video_lessons.load(self.id)
+        return [
+            LessonType(
+                id=lesson.id,
+                position=lesson.position,
+                title=lesson.title,
+                duration_seconds=lesson.duration_seconds,
+                is_preview=lesson.is_preview,
+            )
+            for lesson in lessons
+        ]
+
+    @strawberry.field
+    async def lessons_count(self, info: Info) -> int:
+        return len(await info.context.video_lessons.load(self.id))
+
+    @strawberry.field(description="The sum of the durations of the lessons with a video")
+    async def duration_seconds(self, info: Info) -> int:
+        lessons = await info.context.video_lessons.load(self.id)
+        return sum(lesson.duration_seconds for lesson in lessons)
 
     @strawberry.field(
         permission_classes=[IsAdmin],
@@ -186,6 +271,23 @@ class EnrollmentType:
     @strawberry.field
     async def student(self, info: Info) -> StudentType:
         return await info.context.student.load(self.student_id)
+
+    @strawberry.field(
+        permission_classes=[IsEnrollmentOwnerOrAdmin],
+        description="Completed lessons, total, percentage and the next lesson",
+    )
+    async def progress(self, info: Info) -> ProgressType | None:
+        # two loaders, each one query for all enrollments of the request (API-05)
+        lessons = await info.context.video_lessons.load(self.course_id)
+        done = await info.context.completed.load(self.student_id)
+        view = services.progress_view([lesson.id for lesson in lessons], done)
+        return ProgressType(
+            completed_lesson_ids=view["completed_lesson_ids"],
+            completed_lessons=view["completed_lessons"],
+            total_lessons=view["total_lessons"],
+            percent=view["percent"],
+            next_lesson_id=view["next_lesson_id"],
+        )
 
 
 @strawberry.type(name="User")

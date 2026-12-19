@@ -6,12 +6,18 @@ checks. A function raises ServiceError for a business-rule refusal (404, 409,
 for a permission refusal (REST 403, GraphQL error).
 """
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from models import Course, Enrollment, Student, User
+import realtime
+import videos
+from errors import AccessDenied, ServiceError
+from models import Course, Enrollment, Lesson, LessonProgress, Student, User
 from security import password_hash
+
+__all__ = ["AccessDenied", "ServiceError"]
 
 # Constraint name -> (code, message). Names come from naming_convention in db.py.
 CONSTRAINT_ERRORS = {
@@ -24,25 +30,6 @@ CONSTRAINT_ERRORS = {
     "enrollments_course_id_fkey": ("course-not-found", "Course not found"),
     "enrollments_student_id_fkey": ("student-not-found", "Student not found"),
 }
-
-
-class ServiceError(Exception):
-    """Expected refusal with a code: the end of the Problem Details type."""
-
-    def __init__(self, code: str, message: str, retry_after: int | None = None):
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        # seconds, for rate-limited
-        self.retry_after = retry_after
-
-
-class AccessDenied(Exception):
-    """The caller is known but may not do this (REST 403, a GraphQL error)."""
-
-    def __init__(self, message: str = "Not allowed"):
-        super().__init__(message)
-        self.message = message
 
 
 def commit(db: Session, overrides: dict | None = None) -> None:
@@ -140,7 +127,10 @@ def like_course(db: Session, course_id: str) -> Course:
     course = db.scalars(stmt).one_or_none()
     if course is None:
         raise ServiceError("course-not-found", "Course not found")
+    likes = course.likes
     commit(db)
+    # RT-01: only after a successful commit, and only ids and counters
+    realtime.publish("course.liked", courseId=course_id, likes=likes)
     return course
 
 
@@ -163,6 +153,9 @@ def enroll(db: Session, actor: User, course_id: str, student_id: int | None) -> 
     enrollment = Enrollment(course_id=course_id, student_id=student_id)
     db.add(enrollment)
     commit(db)
+    realtime.publish(
+        "enrollment.created", courseId=course_id, enrolled=enrolled_count(db, course_id)
+    )
     return enrollment
 
 
@@ -170,18 +163,39 @@ def enroll(db: Session, actor: User, course_id: str, student_id: int | None) -> 
 
 
 def _course_query():
-    """Courses with their enrolled count: one query with an aggregate (API-05)."""
+    """Courses with enrolled count, lesson count and duration: one query (API-05).
+
+    Lessons are counted by an aggregate, not by a query per course, and only
+    lessons with a video count: a draft does not exist for students (VID-02).
+    """
     enrolled = (
         select(Enrollment.course_id, func.count().label("n"))
         .group_by(Enrollment.course_id)
         .subquery()
     )
-    return select(Course, func.coalesce(enrolled.c.n, 0)).outerjoin(
-        enrolled, enrolled.c.course_id == Course.id
+    lessons = (
+        select(
+            Lesson.course_id,
+            func.count().label("n"),
+            func.sum(Lesson.duration_seconds).label("seconds"),
+        )
+        .where(Lesson.video_key.is_not(None))
+        .group_by(Lesson.course_id)
+        .subquery()
+    )
+    return (
+        select(
+            Course,
+            func.coalesce(enrolled.c.n, 0),
+            func.coalesce(lessons.c.n, 0),
+            func.coalesce(lessons.c.seconds, 0),
+        )
+        .outerjoin(enrolled, enrolled.c.course_id == Course.id)
+        .outerjoin(lessons, lessons.c.course_id == Course.id)
     )
 
 
-def _course_view(course: Course, enrolled: int) -> dict:
+def _course_view(course: Course, enrolled: int, lessons: int, seconds: int) -> dict:
     return {
         "id": course.id,
         "title": course.title,
@@ -191,6 +205,8 @@ def _course_view(course: Course, enrolled: int) -> dict:
         "likes": course.likes,
         "level": course.level,
         "enrolled_count": enrolled,
+        "lessons_count": lessons,
+        "duration_seconds": seconds,
     }
 
 
@@ -219,7 +235,7 @@ def list_courses(
 
     total = db.scalar(select(func.count()).select_from(Course).where(*filters))
     stmt = _course_query().where(*filters).order_by(*order).offset(offset).limit(limit)
-    return [_course_view(c, n) for c, n in db.execute(stmt).all()], total
+    return [_course_view(*row) for row in db.execute(stmt).all()], total
 
 
 def course_detail(db: Session, course_id: str) -> dict:
@@ -253,14 +269,25 @@ def update_course(db: Session, course_id: str, data: dict) -> Course:
     for name, value in data.items():
         setattr(course, name, value)
     commit(db)
+    realtime.publish("course.updated", courseId=course_id)
     return course
 
 
 def delete_course(db: Session, course_id: str) -> None:
-    """Delete a course without enrollments; its lessons go with it (CASCADE)."""
+    """Delete a course without enrollments, with its lessons and their files.
+
+    The lessons go by ON DELETE CASCADE; the files are deleted only after the
+    commit, so a refused delete (409) keeps them.
+    """
     course = get_course(db, course_id)
+    keys = db.scalars(
+        select(Lesson.video_key).where(Lesson.course_id == course_id, Lesson.video_key.is_not(None))
+    ).all()
     db.delete(course)
     commit(db, COURSE_DELETE_ERRORS)
+    realtime.publish("course.deleted", courseId=course_id)
+    for key in keys:
+        videos.delete_file(key)
 
 
 # --- cancelling an enrollment (FR-06) -------------------------------------------
@@ -272,6 +299,161 @@ def cancel_enrollment(db: Session, actor: User, enrollment_id: int) -> Enrollmen
     if enrollment is None:
         raise ServiceError("enrollment-not-found", "Enrollment not found")
     require_student_access(actor, enrollment.student_id)
+    course_id = enrollment.course_id
     db.delete(enrollment)
     commit(db)
+    realtime.publish(
+        "enrollment.deleted", courseId=course_id, enrolled=enrolled_count(db, course_id)
+    )
     return enrollment
+
+
+# --- lessons (VID-02) ----------------------------------------------------------
+
+
+def is_enrolled(db: Session, student_id: int | None, course_id: str) -> bool:
+    if student_id is None:
+        return False
+    stmt = select(Enrollment.id).where(
+        Enrollment.student_id == student_id, Enrollment.course_id == course_id
+    )
+    return db.scalar(stmt) is not None
+
+
+def get_lesson(db: Session, actor: User | None, lesson_id: int) -> Lesson:
+    """A lesson that exists for this caller: a draft exists only for admin."""
+    lesson = db.get(Lesson, lesson_id)
+    is_admin = actor is not None and actor.role == "admin"
+    if lesson is None or (not lesson.has_video and not is_admin):
+        raise ServiceError("lesson-not-found", "Lesson not found")
+    return lesson
+
+
+def require_lesson_access(db: Session, actor: User, lesson: Lesson) -> None:
+    """Details and video: admin, an enrolled student, anyone signed in for a preview."""
+    if actor.role == "admin" or lesson.is_preview:
+        return
+    if not is_enrolled(db, actor.student_id, lesson.course_id):
+        raise AccessDenied("Enroll in the course to watch this lesson")
+
+
+def list_lessons(db: Session, course_id: str, include_drafts: bool) -> list[Lesson]:
+    get_course(db, course_id)
+    stmt = select(Lesson).where(Lesson.course_id == course_id)
+    if not include_drafts:
+        stmt = stmt.where(Lesson.video_key.is_not(None))
+    # in position order, and on a tie by id (VID-01)
+    return list(db.scalars(stmt.order_by(Lesson.position, Lesson.id)))
+
+
+def create_lesson(db: Session, course_id: str, data: dict) -> Lesson:
+    """A new lesson is a draft until its video is uploaded."""
+    get_course(db, course_id)
+    if data.get("position") is None:
+        # without a position the lesson goes last
+        last = db.scalar(select(func.max(Lesson.position)).where(Lesson.course_id == course_id))
+        data["position"] = (last or 0) + 1
+    lesson = Lesson(course_id=course_id, **data)
+    db.add(lesson)
+    commit(db)
+    return lesson
+
+
+def update_lesson(db: Session, actor: User, lesson_id: int, data: dict) -> Lesson:
+    lesson = get_lesson(db, actor, lesson_id)
+    for name, value in data.items():
+        setattr(lesson, name, value)
+    commit(db)
+    return lesson
+
+
+def delete_lesson(db: Session, actor: User, lesson_id: int) -> Lesson:
+    """The lesson, its progress marks (CASCADE) and then its file."""
+    lesson = get_lesson(db, actor, lesson_id)
+    key = lesson.video_key
+    db.delete(lesson)
+    commit(db)
+    videos.delete_file(key)
+    return lesson
+
+
+def attach_video(db: Session, lesson: Lesson, stored: "videos.StoredVideo") -> Lesson:
+    """Point the lesson at a new file; the old file goes only after the commit.
+
+    If the database write fails, the new file is deleted: no orphan files.
+    """
+    old_key = lesson.video_key
+    lesson.video_key, lesson.video_type, lesson.video_size = stored.key, stored.type, stored.size
+    try:
+        commit(db)
+    except Exception:
+        db.rollback()
+        videos.delete_file(stored.key)
+        raise
+    if old_key != stored.key:
+        videos.delete_file(old_key)
+    return lesson
+
+
+# --- progress (VID-05) ---------------------------------------------------------
+
+
+def set_progress(db: Session, actor: User, lesson_id: int, completed: bool) -> Lesson:
+    """Only an enrolled student marks lessons; admin and others get 403."""
+    lesson = get_lesson(db, actor, lesson_id)
+    if actor.student_id is None or not is_enrolled(db, actor.student_id, lesson.course_id):
+        raise AccessDenied("Only a student enrolled in the course can mark its lessons")
+    if completed:
+        # a repeated mark is not a duplicate and not a 500
+        stmt = (
+            pg_insert(LessonProgress)
+            .values(student_id=actor.student_id, lesson_id=lesson.id)
+            .on_conflict_do_nothing()
+        )
+        db.execute(stmt)
+    else:
+        db.execute(
+            delete(LessonProgress).where(
+                LessonProgress.student_id == actor.student_id,
+                LessonProgress.lesson_id == lesson.id,
+            )
+        )
+    commit(db)
+    return lesson
+
+
+def progress_view(lesson_ids: list[int], done: set[int]) -> dict:
+    """completedLessonIds, completedLessons, totalLessons, percent, nextLessonId."""
+    completed = [lesson_id for lesson_id in lesson_ids if lesson_id in done]
+    total = len(lesson_ids)
+    return {
+        "completed_lesson_ids": completed,
+        "completed_lessons": len(completed),
+        "total_lessons": total,
+        # an integer; 100 only when every lesson is completed
+        "percent": len(completed) * 100 // total if total else 0,
+        "next_lesson_id": next((i for i in lesson_ids if i not in done), None),
+    }
+
+
+def course_progress(db: Session, actor: User, course_id: str) -> dict:
+    get_course(db, course_id)
+    if not is_enrolled(db, actor.student_id, course_id):
+        # not enrolled (or admin): zeros
+        return progress_view([], set())
+    lesson_ids = list(
+        db.scalars(
+            select(Lesson.id)
+            .where(Lesson.course_id == course_id, Lesson.video_key.is_not(None))
+            .order_by(Lesson.position, Lesson.id)
+        )
+    )
+    done = set(
+        db.scalars(
+            select(LessonProgress.lesson_id).where(
+                LessonProgress.student_id == actor.student_id,
+                LessonProgress.lesson_id.in_(lesson_ids),
+            )
+        )
+    )
+    return progress_view(lesson_ids, done)

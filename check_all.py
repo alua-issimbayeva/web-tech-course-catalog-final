@@ -42,6 +42,7 @@ PUBLIC = {
     ("POST", "/auth/login"),
     ("GET", "/courses"),
     ("GET", "/courses/{course_id}"),
+    ("GET", "/courses/{course_id}/lessons"),
     ("GET", "/stats/courses"),
     ("GET", "/graphql"),
     ("POST", "/graphql"),
