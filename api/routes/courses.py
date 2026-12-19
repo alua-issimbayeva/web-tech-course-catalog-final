@@ -5,11 +5,20 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import func, select
 
+import assistant
 import services
 from auth import AdminUser, CurrentUser, SessionDep
 from models import Course, Enrollment
 from problem import errors
-from schemas import CourseIn, CourseOut, CourseStats, CourseUpdate, Level, Sort
+from schemas import (
+    CourseIn,
+    CourseOut,
+    CourseStats,
+    CourseUpdate,
+    Level,
+    SimilarCourseOut,
+    Sort,
+)
 
 router = APIRouter(tags=["courses"])
 
@@ -53,6 +62,19 @@ def list_courses(
 )
 def get_course(course_id: str, db: SessionDep):
     return services.course_detail(db, course_id)
+
+
+@router.get(
+    "/courses/{course_id}/similar",
+    response_model=list[SimilarCourseOut],
+    summary="Courses similar to this one, by their embeddings (for everyone)",
+    responses=errors("404 course-not-found", "422"),
+)
+def similar_courses(
+    course_id: str, db: SessionDep, limit: Annotated[int, Query(ge=1, le=10)] = 4
+):
+    # no model is called: the vectors are already stored (AI-05)
+    return assistant.similar_courses(db, course_id, limit)
 
 
 @router.post(

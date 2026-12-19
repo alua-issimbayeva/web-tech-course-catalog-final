@@ -10,3 +10,7 @@ The application's own assistant runs on the API server. Automated checks
 use deterministic mock responses. Live mode sends queries and relevant
 catalog data to the configured provider. API credentials belong in the
 server environment and are excluded from version control.
+
+For the final handoff, an assistant compared the team branch with the
+existing project snapshot, prepared the remaining feature and design
+patches, and updated the demo instructions for the local sample data.

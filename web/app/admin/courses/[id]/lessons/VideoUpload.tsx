@@ -56,7 +56,7 @@ export function VideoUpload({
         {progress !== null ? "Uploading…" : hasVideo ? "Replace video" : "Upload video"}
       </Button>
       {progress !== null && (
-        <p role="status" className="text-xs text-slate-600">
+        <p role="status" className="text-xs text-muted-foreground">
           Uploading: {progress}%
         </p>
       )}

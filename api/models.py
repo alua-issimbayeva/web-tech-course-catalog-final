@@ -196,3 +196,26 @@ class CourseEmbedding(Base):
     # the same dimension in mock and live (EMBEDDING_DIMENSIONS)
     embedding: Mapped[list[float]] = mapped_column(Vector(settings.embedding_dimensions))
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class LessonPosition(Base):
+    """Resume where you left off: the second a student stopped at in a lesson.
+
+    One row per "student and lesson" pair, overwritten as the player reports. It
+    is kept apart from lesson_progress, where a row means "completed".
+    """
+
+    __tablename__ = "lesson_positions"
+    __table_args__ = (
+        # the upper bound is the lesson's duration: services.py clamps to it
+        CheckConstraint("position_seconds BETWEEN 0 AND 21600", name="position_seconds"),
+    )
+
+    student_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("students.id", ondelete="CASCADE"), primary_key=True
+    )
+    lesson_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("lessons.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    position_seconds: Mapped[int]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
