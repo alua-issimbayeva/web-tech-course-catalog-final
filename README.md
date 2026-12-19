@@ -50,6 +50,17 @@ is the administrator from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and these password
 
 Anyone can also register at http://localhost:3000/register.
 
+## Similar courses and video resume
+
+Open a course to see related courses ranked by their stored embeddings. The
+list is available to guests and uses the existing index. When the index
+has no matching courses, the page links back to the catalog.
+
+As an enrolled student, pause an unfinished video, then open **My courses**
+and choose **Continue from** to return to the saved time. The API stores
+the position for each student and lesson separately from completion.
+The container applies migration 0008 on startup.
+
 ## AI assistant
 
 The **Assistant** page (signed-in users) gives course recommendations, answers

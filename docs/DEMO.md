@@ -8,7 +8,7 @@ Each step says what to do and what the audience should see. Times are cumulative
       `python check_all.py` ends with all checks passing.
 - [ ] `api/seed/sample.mp4` exists, so the demo lessons have video. Also keep a
       second short clip (MP4, under `MAX_VIDEO_MB`) ready for the upload in
-      step 6.
+      the admin panel step.
 - [ ] Run automated checks in mock mode. For the live demo, configure the
       API provider as described in the README, restart the API and verify
       the three search queries with the selected embedding model.
@@ -41,7 +41,7 @@ Each step says what to do and what the audience should see. Times are cumulative
 
 ## 1:20 — Enrollment and a live update (60 s)
 
-1. In window A, on Modern Frontend, click **Like**.
+1. In window A, return to Modern Frontend and click **Like**.
    **Expected:** in window B the like counter changes without a reload, and
    the status reads "● online".
 2. In window A, click **Enroll**.
@@ -59,8 +59,10 @@ Each step says what to do and what the audience should see. Times are cumulative
 3. Open **My courses**.
    **Expected:** a progress bar (1 of N) and a **Continue** button leading to
    the next lesson.
-4. Optional: copy the video address into window B, where Daniyar isn't
-   enrolled. **Expected:** 403, so the file isn't public.
+4. Optional access check. Open the video URL of a non-preview lesson in a
+   separate browser profile signed in as Asel (see the README). Only use
+   the local demo accounts. **Expected** HTTP 403 because Asel is enrolled
+   only in AI Integration. Daniyar already has access to Modern Frontend.
 
 ## 3:20 — The admin panel and a video upload (70 s)
 
@@ -108,22 +110,17 @@ Open **Assistant** as a student (window B).
    still gives normal recommendations (the format doesn't change), and the
    11th AI request in a minute gives "Too many requests".
 
-## 6:00 — Planned extra features (45 s)
+## 6:00 — Extra features (45 s)
 
-These steps require the separate FX-01 implementation. Until then, use this time to show how the assistant handles a question outside the catalog.
-
-1. **Similar courses:** in window A (any user, also a guest), scroll down on
-   Web Security Essentials.
-   **Expected:** a "Similar courses" block with linked course cards. No AI
-   model is called: the vectors are already stored. In live mode the matches
-   are by meaning.
-2. **Resume where you left off:** in window B, open a lesson, play it to about
-   0:20 and pause. Open **My courses**.
-   **Expected:**
-   - The button reads "Continue from 0:20". It opens the lesson, and the
-     player starts at 0:20.
-   - Reloading the lesson page also opens at the saved second.
-   - The administrator never sees a student's saved second.
+1. Open Web Security Essentials and find **Similar courses**. The cards link
+   to related courses ranked by their stored vectors. If there are no
+   matches above the threshold, the page offers a link back to the catalog.
+2. In window B, open an unfinished Modern Frontend lesson as Daniyar.
+   Play the five-second sample and pause at about 0:02. Wait for the save
+   request to finish, then open **My courses**. Use **Continue from 0:02**
+   (or the displayed time) to reopen the lesson. The player seeks to that
+   second. Reload the page to verify that the saved position persists.
+   The saved time belongs to this student.
 
 ## 6:45 — Checks (15 s)
 

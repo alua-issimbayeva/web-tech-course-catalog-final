@@ -56,6 +56,8 @@ erDiagram
     lessons ||--o{ lesson_progress : "CASCADE"
     students ||--o{ lesson_progress : "CASCADE"
     courses ||--o| course_embeddings : "CASCADE"
+    students ||--o{ lesson_positions : "CASCADE"
+    lessons ||--o{ lesson_positions : "CASCADE"
 
     courses {
         text id PK "slug"
@@ -107,6 +109,12 @@ erDiagram
         vector embedding "EMBEDDING_DIMENSIONS"
         timestamptz updated_at
     }
+    lesson_positions {
+        bigint student_id PK
+        bigint lesson_id PK
+        int position_seconds "0..21600, clamped to the lesson"
+        timestamptz updated_at
+    }
     rate_events {
         bigint id PK
         text key "login:email, ai:user"
@@ -135,9 +143,9 @@ frontend only decides what to show.
 `PUBLIC` list answers 401 to a guest. A new route without protection fails the
 run.
 
-### Proposed routes for FX-01
+### Routes of the extra features
 
-Similar courses and Resume where you left off are planned. The following table describes their intended permissions after implementation.
+The extra features are Similar courses and Resume where you left off.
 docs/PROPOSAL.md says why we chose them. Changed routes are marked.
 
 | Route | Access | Errors other than 401 |
