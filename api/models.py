@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
@@ -13,6 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import conv
 
+from config import settings
 from db import Base
 
 
@@ -171,3 +173,26 @@ class LessonProgress(Base):
         BigInteger, ForeignKey("lessons.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     completed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CourseEmbedding(Base):
+    """AI-05: a course's meaning as a vector, for search, answers and recommendations.
+
+    One row per course, replaced when the text or the model changes: content_hash
+    is the SHA-256 of what was embedded, so reindex.py can find outdated rows.
+    """
+
+    __tablename__ = "course_embeddings"
+    __table_args__ = (
+        CheckConstraint("model <> ''", name="model_not_empty"),
+        CheckConstraint("content_hash ~ '^[0-9a-f]{64}$'", name="content_hash_sha256"),
+    )
+
+    course_id: Mapped[str] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True
+    )
+    model: Mapped[str]
+    content_hash: Mapped[str]
+    # the same dimension in mock and live (EMBEDDING_DIMENSIONS)
+    embedding: Mapped[list[float]] = mapped_column(Vector(settings.embedding_dimensions))
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())

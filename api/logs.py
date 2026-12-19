@@ -18,8 +18,8 @@ logging.basicConfig(
 class HideQueryStrings(logging.Filter):
     """Uvicorn's access log without query strings.
 
-    They can carry what must not be logged, such as the one-time ticket of
-    /ws?ticket=... . The path stays.
+    They can carry what must not be logged: the search text of /search?q=... (an AI
+    request) and the one-time ticket of /ws?ticket=... . The path stays.
     """
 
     @staticmethod

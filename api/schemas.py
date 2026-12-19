@@ -205,3 +205,41 @@ class WsTicket(CamelModel):
 
     ticket: str
     expires_in: int
+
+
+# --- AI (AI-02, AI-06, AI-07) ---------------------------------------------------------
+
+AiMode = Literal["mock", "live"]
+AiText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+
+
+class RecommendIn(InputModel):
+    interests: AiText
+
+
+class RecommendationOut(CamelModel):
+    course_id: str
+    reason: str = Field(max_length=300)
+
+
+class RecommendOut(CamelModel):
+    recommendations: list[RecommendationOut] = Field(min_length=1, max_length=5)
+    mode: AiMode
+    model: str
+
+
+class AskIn(InputModel):
+    question: AiText
+
+
+class SourceOut(CamelModel):
+    course_id: str
+    title: str
+    score: float
+
+
+class AskOut(CamelModel):
+    answer: str
+    sources: list[SourceOut]
+    mode: AiMode
+    model: str

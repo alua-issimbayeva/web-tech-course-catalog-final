@@ -12,7 +12,7 @@ import problem
 import realtime
 from config import settings
 from graphql_api import graphql_app
-from routes import auth, courses, health, lessons, people, ws
+from routes import ai, auth, courses, health, lessons, people, ws
 
 # SEC-11: no documentation and no schema in production
 docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if settings.is_production else {}
@@ -54,4 +54,5 @@ app.include_router(courses.router)
 app.include_router(people.router)
 app.include_router(lessons.router)
 app.include_router(ws.router)
+app.include_router(ai.router)
 app.include_router(graphql_app, prefix="/graphql")

@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+import assistant
 import realtime
 import videos
 from errors import AccessDenied, ServiceError
@@ -261,6 +262,7 @@ def create_course(db: Session, data: dict) -> Course:
     course = Course(**data)
     db.add(course)
     commit(db, COURSE_CREATE_ERRORS)
+    assistant.refresh_quietly(db, course.id)  # the course is saved even if this fails (AI-05)
     return course
 
 
@@ -269,6 +271,7 @@ def update_course(db: Session, course_id: str, data: dict) -> Course:
     for name, value in data.items():
         setattr(course, name, value)
     commit(db)
+    assistant.refresh_quietly(db, course_id)
     realtime.publish("course.updated", courseId=course_id)
     return course
 

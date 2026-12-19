@@ -6,7 +6,7 @@ export default function Home() {
       <h1 className="text-3xl font-bold">Learn with video courses</h1>
       <p className="text-lg">
         Browse the catalog, enroll in a course, watch its video lessons and keep track of
-        your progress.
+        your progress. Not sure where to start? Ask the assistant for a recommendation.
       </p>
       <div className="flex flex-wrap gap-3">
         <Link href="/courses" className="rounded-md bg-blue-700 px-4 py-2 text-white hover:bg-blue-800">
