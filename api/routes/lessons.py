@@ -16,6 +16,7 @@ from schemas import (
     LessonDetailOut,
     LessonIn,
     LessonPublicOut,
+    PositionIn,
     ProgressIn,
 )
 
@@ -83,6 +84,8 @@ def get_lesson(lesson_id: int, db: SessionDep, user: CurrentUser):
         course_id=lesson.course_id,
         description=lesson.description,
         has_video=lesson.has_video,
+        position_seconds=services.my_position(db, user, lesson),
+        tracks_position=services.can_save_position(db, user, lesson),
     )
 
 
@@ -177,6 +180,18 @@ def get_video(lesson_id: int, db: SessionDep, user: CurrentUser):
 def set_progress(lesson_id: int, data: ProgressIn, db: SessionDep, user: CurrentUser):
     lesson = services.set_progress(db, user, lesson_id, data.completed)
     return services.course_progress(db, user, lesson.course_id)
+
+
+@router.put(
+    "/lessons/{lesson_id}/position",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Save where the student stopped in a lesson (an enrolled student)",
+    responses=errors("401", "403", "404 lesson-not-found", "422"),
+)
+def save_position(lesson_id: int, data: PositionIn, db: SessionDep, user: CurrentUser) -> None:
+    # the player calls this at most every 15 s and on pause; the place is
+    # returned only to its owner, in GET /lessons/{id} and the progress
+    services.save_position(db, user, lesson_id, data.position_seconds)
 
 
 @router.get(

@@ -22,7 +22,7 @@ export function EnrollPrompt({ courseId }: { courseId: string }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <Button onClick={enroll} disabled={pending} className="self-start">
+      <Button size="lg" onClick={enroll} disabled={pending} className="self-start">
         {pending ? "Enrolling…" : "Enroll"}
       </Button>
       {error && (

@@ -12,7 +12,7 @@ from typing import Annotated
 import strawberry
 from fastapi import Depends
 from graphql import GraphQLError
-from sqlalchemy import func, select
+from sqlalchemy import Integer, func, literal, select, union_all
 from sqlalchemy.orm import Session
 from strawberry.dataloader import DataLoader
 from strawberry.extensions import (
@@ -29,7 +29,7 @@ import services
 from auth import get_optional_user
 from config import settings
 from db import get_db
-from models import Course, Enrollment, Lesson, LessonProgress, Student, User
+from models import Course, Enrollment, Lesson, LessonPosition, LessonProgress, Student, User
 from services import AccessDenied, can_access_student
 
 
@@ -99,17 +99,34 @@ def video_lessons_loader(db: Session) -> DataLoader:
     return DataLoader(load_fn=load)
 
 
-def completed_loader(db: Session) -> DataLoader:
-    """The completed lesson ids of many students in one query."""
+def learning_loader(db: Session) -> DataLoader:
+    """Completed lessons and saved places of many students in one query (API-05).
 
-    async def load(student_ids: list[int]) -> list[set[int]]:
-        stmt = select(LessonProgress.student_id, LessonProgress.lesson_id).where(
-            LessonProgress.student_id.in_(student_ids)
-        )
-        groups = defaultdict(set)
-        for student_id, lesson_id in db.execute(stmt):
-            groups[student_id].add(lesson_id)
-        return [groups[student_id] for student_id in student_ids]
+    One UNION ALL instead of two queries keeps "My courses" at 6 queries for any
+    number of enrollments.
+    """
+
+    async def load(student_ids: list[int]) -> list[tuple[set[int], dict]]:
+        completed = select(
+            LessonProgress.student_id,
+            LessonProgress.lesson_id,
+            literal(None, Integer).label("seconds"),
+            LessonProgress.completed_at.label("at"),
+        ).where(LessonProgress.student_id.in_(student_ids))
+        places = select(
+            LessonPosition.student_id,
+            LessonPosition.lesson_id,
+            LessonPosition.position_seconds,
+            LessonPosition.updated_at,
+        ).where(LessonPosition.student_id.in_(student_ids))
+        done = defaultdict(set)
+        positions = defaultdict(dict)
+        for student_id, lesson_id, seconds, at in db.execute(union_all(completed, places)):
+            if seconds is None:
+                done[student_id].add(lesson_id)
+            else:
+                positions[student_id][lesson_id] = (seconds, at)
+        return [(done[student_id], positions[student_id]) for student_id in student_ids]
 
     return DataLoader(load_fn=load)
 
@@ -127,7 +144,7 @@ class Context(BaseContext):
         self.enrollments_of_student = batch_loader(db, Enrollment.student_id, many=True)
         self.enrolled_count = enrolled_count_loader(db)
         self.video_lessons = video_lessons_loader(db)
-        self.completed = completed_loader(db)
+        self.learning = learning_loader(db)
 
 
 def get_context(
@@ -197,6 +214,12 @@ class ProgressType:
     total_lessons: int
     percent: int
     next_lesson_id: strawberry.ID | None
+    resume_lesson_id: strawberry.ID | None = strawberry.field(
+        description="Where to continue: the lesson watched last, else the next one"
+    )
+    resume_seconds: int = strawberry.field(
+        description="The saved second in resumeLessonId; 0 for anyone but the owner"
+    )
 
 
 @strawberry.type(name="Course")
@@ -279,14 +302,20 @@ class EnrollmentType:
     async def progress(self, info: Info) -> ProgressType | None:
         # two loaders, each one query for all enrollments of the request (API-05)
         lessons = await info.context.video_lessons.load(self.course_id)
-        done = await info.context.completed.load(self.student_id)
-        view = services.progress_view([lesson.id for lesson in lessons], done)
+        done, places = await info.context.learning.load(self.student_id)
+        # the saved place goes only to its owner; the administrator sees the next lesson
+        user = info.context.user
+        is_owner = user is not None and user.student_id == self.student_id
+        positions = places if is_owner else None
+        view = services.progress_view([lesson.id for lesson in lessons], done, positions)
         return ProgressType(
             completed_lesson_ids=view["completed_lesson_ids"],
             completed_lessons=view["completed_lessons"],
             total_lessons=view["total_lessons"],
             percent=view["percent"],
             next_lesson_id=view["next_lesson_id"],
+            resume_lesson_id=view["resume_lesson_id"],
+            resume_seconds=view["resume_seconds"],
         )
 
 

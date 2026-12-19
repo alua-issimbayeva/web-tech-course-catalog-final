@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, type ReactNode } from "react";
+import { ArrowUpRight, MessageCircleQuestion, Search as SearchIcon, Sparkles, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ask,
@@ -22,6 +23,7 @@ function courseHref(courseId: string): string {
 
 type PanelProps = {
   id: string;
+  icon: LucideIcon;
   title: string;
   description: string;
   name: string;
@@ -44,13 +46,19 @@ function Panel(props: PanelProps) {
   const field = `${props.id}-${props.name}`;
   const hint = `${field}-hint`;
   const fieldError = `${field}-error`;
+  const Icon = props.icon;
   return (
-    <section aria-labelledby={`${props.id}-title`} className="flex flex-col gap-3 rounded-lg border p-4">
-      <div>
-        <h2 id={`${props.id}-title`} className="text-lg font-semibold">
-          {props.title}
-        </h2>
-        <p className="text-sm text-slate-600">{props.description}</p>
+    <section aria-labelledby={`${props.id}-title`} className="surface flex flex-col gap-5 p-5 sm:p-6">
+      <div className="flex items-start gap-4">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
+          <Icon aria-hidden className="size-5" />
+        </span>
+        <div>
+          <h2 id={`${props.id}-title`} className="section-title">
+            {props.title}
+          </h2>
+          <p className="text-sm text-muted-foreground">{props.description}</p>
+        </div>
       </div>
       <form action={props.action} className="flex flex-col gap-2">
         <label htmlFor={field} className="text-sm font-medium">
@@ -70,13 +78,13 @@ function Panel(props: PanelProps) {
             autoComplete="off"
             aria-invalid={props.fieldError ? true : undefined}
             aria-describedby={[hint, props.fieldError && fieldError].filter(Boolean).join(" ")}
-            className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-blue-600 aria-invalid:border-red-600"
+            className="field min-w-0 flex-1"
           />
           <Button type="submit" size="lg" disabled={props.pending} className="px-4">
             {props.pending ? props.pendingLabel : props.button}
           </Button>
         </div>
-        <p id={hint} className="text-xs text-slate-600">
+        <p id={hint} className="text-xs text-muted-foreground">
           {props.minLength}–{props.maxLength} characters.
         </p>
         {props.fieldError && (
@@ -87,15 +95,15 @@ function Panel(props: PanelProps) {
       </form>
       <div aria-live="polite" aria-busy={props.pending}>
         {props.pending ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-slate-700">
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
             <span
               aria-hidden="true"
-              className="size-4 animate-spin rounded-full border-2 border-slate-300 border-t-blue-600"
+              className="size-4 animate-spin rounded-full border-2 border-primary/20 border-t-primary"
             />
             {props.pendingLabel}
           </p>
         ) : props.error ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
             {props.error}
           </p>
         ) : (
@@ -109,14 +117,18 @@ function Panel(props: PanelProps) {
 function SourceList({ sources, label }: { sources: Source[]; label: string }) {
   return (
     <div>
-      <h3 className="text-sm font-medium">{label}</h3>
-      <ul className="mt-1 flex flex-col gap-1">
+      <h3 className="eyebrow">{label}</h3>
+      <ul className="mt-2 flex flex-col gap-2">
         {sources.map((source) => (
-          <li key={source.courseId} className="flex flex-wrap items-baseline gap-2">
-            <Link href={courseHref(source.courseId)} className="underline">
+          <li
+            key={source.courseId}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/60 px-4 py-2.5"
+          >
+            <Link href={courseHref(source.courseId)} className="link inline-flex items-center gap-1">
               {source.title}
+              <ArrowUpRight aria-hidden className="size-3.5" />
             </Link>
-            <span className="text-xs text-slate-600">similarity {source.score.toFixed(2)}</span>
+            <span className="chip tabular-nums">similarity {source.score.toFixed(2)}</span>
           </li>
         ))}
       </ul>
@@ -132,6 +144,7 @@ function Recommendations() {
   return (
     <Panel
       id="recommend"
+      icon={Sparkles}
       title="Recommendations"
       description="Describe what you want to learn; courses you already take are left out."
       name="interests"
@@ -148,18 +161,29 @@ function Recommendations() {
       fieldError={state.status === "error" ? state.fieldError : undefined}
     >
       {state.status === "done" && (
-        <div className="flex flex-col gap-2">
-          <ol className="flex flex-col gap-3">
-            {state.items.map((item) => (
-              <li key={item.courseId}>
-                <Link href={courseHref(item.courseId)} className="font-medium underline">
-                  {item.title}
-                </Link>
-                <p className="text-sm text-slate-700">{item.reason}</p>
+        <div className="flex flex-col gap-3">
+          <ol className="grid gap-3 md:grid-cols-2">
+            {state.items.map((item, index) => (
+              <li
+                key={item.courseId}
+                className="flex gap-3 rounded-xl border border-border bg-background/60 p-4"
+              >
+                <span
+                  aria-hidden="true"
+                  className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-medium text-primary-foreground tabular-nums"
+                >
+                  {index + 1}
+                </span>
+                <div className="flex flex-col gap-1">
+                  <Link href={courseHref(item.courseId)} className="link">
+                    {item.title}
+                  </Link>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{item.reason}</p>
+                </div>
               </li>
             ))}
           </ol>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-muted-foreground">
             {state.mode === "mock" ? "Demo mode: no AI model was called." : `Model: ${state.model}`}
           </p>
         </div>
@@ -176,6 +200,7 @@ function Question() {
   return (
     <Panel
       id="ask"
+      icon={MessageCircleQuestion}
       title="Ask about the catalog"
       description="The answer is built only from courses in the catalog."
       name="question"
@@ -193,7 +218,7 @@ function Question() {
     >
       {state.status === "done" && (
         <div className="flex flex-col gap-3">
-          <p className="whitespace-pre-line">{state.answer}</p>
+          <p className="rounded-xl bg-secondary/50 p-4 leading-7 whitespace-pre-line">{state.answer}</p>
           {state.sources.length > 0 && <SourceList sources={state.sources} label="Sources" />}
         </div>
       )}
@@ -209,6 +234,7 @@ function Search() {
   return (
     <Panel
       id="search"
+      icon={SearchIcon}
       title="Search by meaning"
       description="Finds courses by what they are about, not only by exact words."
       name="q"
@@ -226,7 +252,7 @@ function Search() {
     >
       {state.status === "done" &&
         (state.results.length === 0 ? (
-          <p className="text-sm">Nothing in the catalog is close enough to this query.</p>
+          <p className="text-sm text-muted-foreground">Nothing in the catalog is close enough to this query.</p>
         ) : (
           <SourceList sources={state.results} label={`Found ${state.results.length}`} />
         ))}

@@ -2,7 +2,7 @@
 
 ## Chosen features (FX-01)
 
-This proposal describes a future change. The routes, schema and checks below are planned.
+Both features are implemented. Migration 0008 adds the per-student playback position. The integration checks cover both features.
 
 | Feature | Points | Why |
 |---------|--------|-----|

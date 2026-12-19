@@ -15,8 +15,7 @@ export type CourseValues = {
   isElective: boolean;
 };
 
-const inputClass =
-  "rounded-md border border-slate-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-blue-600 aria-invalid:border-red-600";
+const inputClass = "field";
 
 /** Create a course, or edit one (its id never changes). */
 export function CourseForm({ course }: { course?: CourseValues }) {
@@ -35,10 +34,10 @@ export function CourseForm({ course }: { course?: CourseValues }) {
       action={action}
       // a new key per result resets the uncontrolled inputs to the returned values
       key={JSON.stringify(state.values ?? course?.id ?? "new")}
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      className="surface flex flex-col gap-5 p-5 sm:p-6"
       aria-labelledby="course-form-title"
     >
-      <h2 id="course-form-title" className="text-lg font-semibold">
+      <h2 id="course-form-title" className="section-title">
         {editing ? `Edit “${course.title}”` : "New course"}
       </h2>
       <input type="hidden" name="mode" value={editing ? "edit" : "create"} />
@@ -64,7 +63,7 @@ export function CourseForm({ course }: { course?: CourseValues }) {
           error={state.errors.title}
         />
       </div>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5">
         <label htmlFor="field-description" className="text-sm font-medium">
           Description
         </label>
@@ -95,7 +94,7 @@ export function CourseForm({ course }: { course?: CourseValues }) {
           required
           error={state.errors.credits}
         />
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor="field-level" className="text-sm font-medium">
             Level
           </label>
@@ -115,7 +114,7 @@ export function CourseForm({ course }: { course?: CourseValues }) {
             </p>
           )}
         </div>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium">
+        <label className="flex cursor-pointer items-center gap-2.5 self-end rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm font-medium has-checked:border-primary has-checked:bg-secondary">
           <input type="checkbox" name="isElective" defaultChecked={elective} className="size-4" />
           Elective
         </label>
@@ -130,7 +129,7 @@ export function CourseForm({ course }: { course?: CourseValues }) {
           {pending ? "Saving…" : editing ? "Save changes" : "Create course"}
         </Button>
         {editing && (
-          <Link href="/admin/courses" className="self-center text-sm underline">
+          <Link href="/admin/courses" className="link self-center text-sm">
             Cancel
           </Link>
         )}

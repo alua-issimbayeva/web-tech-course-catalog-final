@@ -29,6 +29,8 @@ AI_WINDOW = timedelta(minutes=1)
 CANDIDATES = 8  # courses offered to the model for recommendations
 SOURCES = 4  # courses an answer may be built from (AI-07)
 NO_MATCH = "There are no suitable courses in the catalog"
+# below this, two courses share nothing but noise (see docs/ARCHITECTURE.md)
+SIMILAR_MIN_SCORE = 0.1
 
 
 def count_request(db: Session, user: User) -> None:
@@ -123,6 +125,47 @@ def public_fields(course: Course) -> dict:
 
 def source(course: Course, score: float) -> dict:
     return {"course_id": course.id, "title": course.title, "score": round(score, 4)}
+
+
+# --- similar courses (extra feature) ---------------------------------------------------
+
+
+def similar_courses(db: Session, course_id: str, limit: int) -> list[dict]:
+    """Courses closest to this one by their stored vectors, best first.
+
+    Nothing is embedded here: the course's own vector is already in the table, so
+    no model is called (it works the same in mock and live) and the route is not
+    counted against the AI limit. The course itself is never in the result.
+    """
+    if db.get(Course, course_id) is None:
+        raise ServiceError("course-not-found", "Course not found")
+    own = db.scalar(
+        select(CourseEmbedding.embedding).where(
+            CourseEmbedding.course_id == course_id,
+            CourseEmbedding.model == client.embedding_model,
+        )
+    )
+    if own is None:  # not computed yet: reindex.py will catch up
+        return []
+    distance = CourseEmbedding.embedding.cosine_distance(own)
+    stmt = (
+        select(Course, (1 - distance).label("score"))
+        .join(CourseEmbedding)
+        .where(CourseEmbedding.model == client.embedding_model, Course.id != course_id)
+        # only courses that have something in common: a score above zero
+        .where(1 - distance > SIMILAR_MIN_SCORE)
+        .order_by(distance, Course.id)
+        .limit(limit)
+    )
+    return [
+        {
+            "course_id": course.id,
+            "title": course.title,
+            "level": course.level,
+            "score": round(float(score), 4),
+        }
+        for course, score in db.execute(stmt).all()
+    ]
 
 
 # --- search (AI-06) ----------------------------------------------------------------

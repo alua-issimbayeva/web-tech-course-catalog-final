@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Circle, CircleCheck } from "lucide-react";
 import { setLessonCompleted } from "@/app/courses/[id]/lessons/[lessonId]/actions";
 import { Button } from "@/components/ui/button";
 
@@ -38,9 +39,11 @@ export function CompletedToggle({
         aria-pressed={completed}
         onClick={toggle}
         disabled={pending}
-        className="self-start"
+        size="lg"
+        className={`self-start ${completed ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : ""}`}
       >
-        {pending ? "Saving…" : completed ? "✓ Completed" : "Mark as completed"}
+        {completed ? <CircleCheck aria-hidden /> : <Circle aria-hidden />}
+        {pending ? "Saving…" : completed ? "Completed" : "Mark as completed"}
       </Button>
       {error && (
         <p role="alert" className="text-sm text-red-700">

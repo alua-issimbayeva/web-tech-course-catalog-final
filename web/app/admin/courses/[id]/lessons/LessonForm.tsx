@@ -23,8 +23,7 @@ type Props = {
   maxMb: number;
 };
 
-const inputClass =
-  "rounded-md border border-slate-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-blue-600 aria-invalid:border-red-600";
+const inputClass = "field";
 
 /**
  * VID-06: create or edit a lesson. The lesson is saved first; the chosen video goes
@@ -99,11 +98,11 @@ export function LessonForm({ courseId, lesson, maxMb }: Props) {
   return (
     <form
       onSubmit={submit}
-      className="flex flex-col gap-4 rounded-lg border p-4"
+      className="surface flex flex-col gap-5 p-5 sm:p-6"
       aria-labelledby="lesson-form-title"
       aria-busy={busy}
     >
-      <h2 id="lesson-form-title" className="text-lg font-semibold">
+      <h2 id="lesson-form-title" className="section-title">
         {editing ? `Edit “${lesson.title}”` : "New lesson"}
       </h2>
       <FormField
@@ -115,7 +114,7 @@ export function LessonForm({ courseId, lesson, maxMb }: Props) {
         maxLength={120}
         error={errors.title}
       />
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5">
         <label htmlFor="field-description" className="text-sm font-medium">
           Description
         </label>
@@ -162,7 +161,7 @@ export function LessonForm({ courseId, lesson, maxMb }: Props) {
           hint={editing ? undefined : "Empty: goes last."}
           error={errors.position}
         />
-        <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium">
+        <label className="flex cursor-pointer items-center gap-2.5 self-end rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm font-medium has-checked:border-primary has-checked:bg-secondary">
           <input type="checkbox" name="isPreview" defaultChecked={lesson?.isPreview} className="size-4" />
           Free preview
         </label>
@@ -179,14 +178,14 @@ export function LessonForm({ courseId, lesson, maxMb }: Props) {
       )}
       {stage === "uploading" && (
         <div role="status" className="flex flex-col gap-1">
-          <progress max={100} value={progress} aria-label="Upload progress" className="w-full" />
-          <span className="text-sm text-slate-600">Uploading the video: {progress}%</span>
+          <progress max={100} value={progress} aria-label="Upload progress" className="h-2.5 w-full" />
+          <span className="text-sm text-muted-foreground">Uploading the video: {progress}%</span>
         </div>
       )}
       {message && (
         <p
           role={message.kind === "error" ? "alert" : "status"}
-          className={`text-sm ${message.kind === "error" ? "text-red-700" : "text-green-700"}`}
+          className={`text-sm ${message.kind === "error" ? "text-red-700" : "text-emerald-700"}`}
         >
           {message.text}
         </p>
@@ -196,7 +195,7 @@ export function LessonForm({ courseId, lesson, maxMb }: Props) {
           {stage === "saving" ? "Saving…" : stage === "uploading" ? "Uploading…" : editing ? "Save changes" : "Create lesson"}
         </Button>
         {editing && (
-          <Link href={listUrl} className="self-center text-sm underline">
+          <Link href={listUrl} className="link self-center text-sm">
             Cancel
           </Link>
         )}

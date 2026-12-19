@@ -47,39 +47,48 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * One royal blue carries the whole interface: headings, links, buttons and icons.
+ * The page sits on a light, blue-tinted canvas with faint grid lines, framed by a
+ * deeper blue border, like a sheet of graph paper laid on a blue desk.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.975 0.008 266);
+  --foreground: oklch(0.27 0.05 266);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.27 0.05 266);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.27 0.05 266);
+  --primary: oklch(0.53 0.2 266);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.945 0.028 266);
+  --secondary-foreground: oklch(0.45 0.18 266);
+  --muted: oklch(0.96 0.014 266);
+  --muted-foreground: oklch(0.5 0.035 266);
+  --accent: oklch(0.955 0.022 266);
+  --accent-foreground: oklch(0.45 0.18 266);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --border: oklch(0.915 0.022 266);
+  --input: oklch(0.875 0.03 266);
+  --ring: oklch(0.53 0.2 266);
+  --chart-1: oklch(0.87 0.06 266);
+  --chart-2: oklch(0.7 0.13 266);
+  --chart-3: oklch(0.53 0.2 266);
+  --chart-4: oklch(0.43 0.17 266);
+  --chart-5: oklch(0.33 0.12 266);
+  --radius: 0.875rem;
+  --sidebar: oklch(0.985 0.005 266);
+  --sidebar-foreground: oklch(0.27 0.05 266);
+  --sidebar-primary: oklch(0.53 0.2 266);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.955 0.022 266);
+  --sidebar-accent-foreground: oklch(0.45 0.18 266);
+  --sidebar-border: oklch(0.915 0.022 266);
+  --sidebar-ring: oklch(0.53 0.2 266);
+  /* the blue frame around the page and the grid lines on it */
+  --frame: oklch(0.52 0.19 266);
+  --frame-deep: oklch(0.4 0.17 268);
+  --grid-line: oklch(0.53 0.2 266 / 0.055);
 }
 
 .dark {
@@ -89,8 +98,8 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
+  --primary: oklch(0.7 0.15 266);
+  --primary-foreground: oklch(0.2 0.05 266);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -121,9 +130,78 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
   }
   html {
     @apply font-sans;
+  }
+  ::selection {
+    background: oklch(0.53 0.2 266 / 0.18);
+  }
+  /* native checkboxes, radios and <progress> in the brand colour */
+  input[type="checkbox"],
+  input[type="radio"],
+  progress {
+    accent-color: var(--primary);
+  }
+}
+
+@layer components {
+  /* the deep blue border around the whole page */
+  .app-frame {
+    background:
+      radial-gradient(60rem 40rem at 10% -10%, oklch(0.62 0.19 262 / 0.9), transparent 60%),
+      radial-gradient(50rem 40rem at 110% 120%, oklch(0.34 0.16 270), transparent 60%),
+      linear-gradient(140deg, var(--frame), var(--frame-deep));
+  }
+
+  /* faint graph-paper lines on the light canvas */
+  .bg-grid {
+    background-color: var(--background);
+    background-image:
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 64px 64px;
+    background-position: -1px -1px;
+  }
+
+  /* large, light display headings in blue */
+  .page-title {
+    @apply text-4xl leading-[1.02] font-normal tracking-[-0.045em] text-balance text-primary sm:text-5xl;
+  }
+  .section-title {
+    @apply text-2xl leading-tight font-normal tracking-[-0.03em] text-primary;
+  }
+  .eyebrow {
+    @apply text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase;
+  }
+
+  /* a white panel: cards, forms, tables */
+  .surface {
+    @apply rounded-2xl border border-border bg-card;
+    box-shadow:
+      0 1px 2px oklch(0.4 0.1 266 / 0.04),
+      0 12px 32px -18px oklch(0.4 0.12 266 / 0.18);
+  }
+
+  /* text inputs, selects and textareas */
+  .field {
+    @apply rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground shadow-xs transition-[border-color,box-shadow] placeholder:text-muted-foreground/70 focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-primary/15 focus-visible:outline-none aria-invalid:border-red-600 aria-invalid:ring-red-600/15;
+  }
+  .field[readonly] {
+    @apply bg-muted text-muted-foreground;
+  }
+  .field::file-selector-button {
+    @apply mr-3 rounded-lg border-0 bg-secondary px-3 py-1.5 text-sm font-medium text-secondary-foreground;
+  }
+
+  /* an inline text link */
+  .link {
+    @apply rounded-sm font-medium text-primary underline decoration-primary/30 underline-offset-4 transition-colors hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
+  }
+
+  /* a small rounded label: level, status */
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-secondary-foreground;
   }
 }

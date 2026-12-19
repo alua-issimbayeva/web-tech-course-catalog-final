@@ -66,6 +66,7 @@ PUBLIC = {
     ("GET", "/courses"),
     ("GET", "/courses/{course_id}"),
     ("GET", "/courses/{course_id}/lessons"),
+    ("GET", "/courses/{course_id}/similar"),
     ("GET", "/stats/courses"),
     ("GET", "/graphql"),
     ("POST", "/graphql"),
@@ -601,6 +602,12 @@ def enrollments() -> None:
     )
 
 
+MY_COURSES_RESUME = """
+query {
+  me { student { enrollments { course { id } progress { resumeLessonId resumeSeconds } } } }
+}
+"""
+
 MY_COURSES = """
 query MyCourses {
   me {
@@ -1037,6 +1044,105 @@ def progress() -> None:
         "cancelling did not erase the progress",
         state(alice.auth)["completedLessonIds"] == [preview_id],
         state(alice.auth)["completedLessonIds"],
+    )
+
+
+PROGRESS_OF_STUDENT = """
+query ($id: ID!) {
+  student(id: $id) {
+    enrollments { course { id } progress { resumeLessonId resumeSeconds } }
+  }
+}
+"""
+
+
+@section
+def resume() -> None:
+    print("\n== extra feature: resume where you left off")
+    admin, alice, bob = ctx["admin"], ctx["alice"], ctx["bob"]
+    course_id, preview_id = ctx["course"], ctx["preview"]
+    # a lesson of 60 s with a video; Alice is enrolled (the progress section)
+    made = api.post(
+        f"/courses/{course_id}/lessons",
+        json={"title": "Resume test", "durationSeconds": 60, "isPreview": False},
+        headers=admin,
+    )
+    lesson_id = body(made).get("id")
+    api.put(
+        f"/lessons/{lesson_id}/video",
+        content=mp4(4096),
+        headers={**admin, "Content-Type": "video/mp4"},
+    ).raise_for_status()
+
+    def place(lesson: object, seconds: object, auth: dict) -> httpx.Response:
+        return api.put(
+            f"/lessons/{lesson}/position", json={"positionSeconds": seconds}, headers=auth
+        )
+
+    def saved(auth: dict) -> object:
+        return body(api.get(f"/lessons/{lesson_id}", headers=auth)).get("positionSeconds")
+
+    expect("a guest saves a place", api.put(f"/lessons/{lesson_id}/position", json={}), 401)
+    expect("an enrolled student saves a place", place(lesson_id, 12, alice.auth), 204)
+    check("the lesson opens at the saved second", saved(alice.auth) == 12, saved(alice.auth))
+    expect("saving again overwrites it", place(lesson_id, 25, alice.auth), 204)
+    check("one place per student and lesson", saved(alice.auth) == 25, saved(alice.auth))
+    expect("a place past the end", place(lesson_id, 999, alice.auth), 204)
+    check("is clamped to the lesson's duration", saved(alice.auth) == 60, saved(alice.auth))
+    expect("a negative second", place(lesson_id, -1, alice.auth), 422, "validation-error")
+    expect("a second that is not a number", place(lesson_id, "soon", alice.auth), 422)
+    expect("a missing lesson", place(MISSING, 5, alice.auth), 404, "lesson-not-found")
+    expect("a draft lesson", place(ctx["draft"], 5, alice.auth), 404, "lesson-not-found")
+    expect("a student who is not enrolled (a preview)", place(preview_id, 5, bob.auth), 403)
+    expect("the administrator", place(lesson_id, 5, admin), 403)
+    others = body(api.get(f"/lessons/{preview_id}", headers=bob.auth))
+    check(
+        "another student sees no place and does not report one",
+        others.get("positionSeconds") is None and others.get("tracksPosition") is False,
+        {k: others.get(k) for k in ("positionSeconds", "tracksPosition")},
+    )
+    check(
+        "the administrator sees no student's place",
+        saved(admin) is None,
+        saved(admin),
+    )
+
+    place(lesson_id, 25, alice.auth)
+    now = api.get(f"/courses/{course_id}/progress", headers=alice.auth).json()
+    check(
+        "Continue leads to the lesson and the second",
+        (now.get("resumeLessonId"), now.get("resumeSeconds")) == (lesson_id, 25),
+        {k: now.get(k) for k in ("resumeLessonId", "resumeSeconds")},
+    )
+    _, answer = gql(MY_COURSES_RESUME, alice.token)
+    mine = [
+        e["progress"]
+        for e in answer["data"]["me"]["student"]["enrollments"]
+        if e["course"]["id"] == course_id
+    ]
+    check(
+        "My courses (GraphQL) has the same place",
+        mine and (mine[0]["resumeLessonId"], mine[0]["resumeSeconds"]) == (str(lesson_id), 25),
+        mine or gql_error(answer),
+    )
+    admin_token = admin["Authorization"].removeprefix("Bearer ")
+    _, answer = gql(PROGRESS_OF_STUDENT, admin_token, id=alice.id)
+    theirs = [
+        e["progress"]
+        for e in ((answer.get("data") or {}).get("student") or {}).get("enrollments", [])
+        if e["course"]["id"] == course_id
+    ]
+    check(
+        "the place goes only to its owner: the administrator gets 0",
+        theirs and theirs[0]["resumeSeconds"] == 0,
+        theirs or gql_error(answer),
+    )
+    api.put(f"/lessons/{lesson_id}/progress", json={"completed": True}, headers=alice.auth)
+    now = api.get(f"/courses/{course_id}/progress", headers=alice.auth).json()
+    check(
+        "a completed lesson is not resumed",
+        now.get("resumeLessonId") != lesson_id,
+        {k: now.get(k) for k in ("resumeLessonId", "resumeSeconds")},
     )
 
 
@@ -1522,6 +1628,56 @@ def ai() -> None:
     )
     other = api.get("/search", params={"q": "docker"}, headers=searcher.auth)
     expect("another user is not affected", other, 200)
+
+
+@section
+def similar() -> None:
+    print("\n== extra feature: similar courses")
+    admin = ctx["admin"]
+    made = []
+    for title, description in [
+        ("Origami Basics", "Folding paper cranes and boxes with origami, step by step."),
+        ("Origami Masters", "Advanced origami: folding paper dragons and modular boxes."),
+    ]:
+        course = {
+            "id": unique("similar"),
+            "title": title,
+            "description": description,
+            "credits": 2,
+            "isElective": True,
+            "level": "beginner",
+        }
+        api.post("/courses", json=course, headers=admin).raise_for_status()
+        ctx["courses"].append(course["id"])
+        made.append(course["id"])
+    basics, masters = made
+
+    found = api.get(f"/courses/{basics}/similar")
+    expect("a guest asks for similar courses", found, 200)
+    results = found.json() if found.status_code == 200 else []
+    ids = [r.get("courseId") for r in results]
+    check("the closest course comes first", ids[:1] == [masters], ids)
+    check("the course itself is not in the results", basics not in ids, ids)
+    check("at most 4 by default", len(results) <= 4, len(results))
+    scores = [r.get("score") for r in results]
+    check("ordered by similarity", scores == sorted(scores, reverse=True), scores)
+    check(
+        "each has courseId, title, level and score",
+        all({"courseId", "title", "level", "score"} <= set(r) for r in results),
+        "yes" if results else "no results",
+    )
+    one = api.get(f"/courses/{basics}/similar", params={"limit": 1})
+    check("limit=1 gives at most one", len(body(one).get("items", [])) <= 1, one.status_code)
+    for description, params in [("limit=0", {"limit": 0}), ("limit=11", {"limit": 11})]:
+        expect(description, api.get(f"/courses/{basics}/similar", params=params), 422)
+    expect(
+        "similar to a missing course",
+        api.get("/courses/no-such-course/similar"),
+        404,
+        "course-not-found",
+    )
+    statuses = {api.get(f"/courses/{masters}/similar").status_code for _ in range(11)}
+    check("no AI limit: the model is not called", statuses == {200}, statuses)
 
 
 @section
