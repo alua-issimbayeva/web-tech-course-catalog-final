@@ -71,7 +71,7 @@ async function CourseTable({ page }: { page: number }) {
       <h2 id="course-table" className="text-lg font-semibold">
         All courses ({total})
       </h2>
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="relative overflow-x-auto rounded-lg border">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50">
             <tr>

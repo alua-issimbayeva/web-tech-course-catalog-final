@@ -5,7 +5,9 @@ import { CancelEnrollment } from "@/components/CancelEnrollment";
 import { Loading } from "@/components/Loading";
 import { ProgressBar } from "@/components/ProgressBar";
 import { verifySession } from "@/lib/dal";
+import { clock } from "@/lib/format";
 import { gql } from "@/lib/graphql";
+import { lessonHref } from "@/lib/lessons";
 
 export const metadata: Metadata = { title: "My courses" };
 
@@ -21,7 +23,7 @@ const MY_COURSES = `
           id
           enrolledAt
           course { id title level credits lessonsCount }
-          progress { completedLessons totalLessons percent nextLessonId }
+          progress { completedLessons totalLessons percent nextLessonId resumeLessonId resumeSeconds }
         }
       }
     }
@@ -41,6 +43,8 @@ type MyCourses = {
           totalLessons: number;
           percent: number;
           nextLessonId: string | null;
+          resumeLessonId: string | null;
+          resumeSeconds: number;
         };
       }[];
     } | null;
@@ -83,6 +87,8 @@ async function MyCoursesList({ token }: { token: string }) {
           {enrollments.map(({ id, enrolledAt, course, progress }) => {
             const courseHref = `/courses/${encodeURIComponent(course.id)}`;
             const next = progress.nextLessonId;
+            // resume where you left off: the lesson watched last, at its second
+            const resume = progress.resumeLessonId;
             return (
               <li key={id} className="flex flex-col gap-3 rounded-lg border p-4">
                 <div>
@@ -104,12 +110,16 @@ async function MyCoursesList({ token }: { token: string }) {
                   <p className="text-sm text-slate-600">No lessons yet.</p>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
-                  {next && (
+                  {resume && (
                     <Link
-                      href={`${courseHref}/lessons/${next}`}
+                      href={lessonHref(course.id, Number(resume), progress.resumeSeconds)}
                       className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/80 focus-visible:outline-2 focus-visible:outline-blue-600"
                     >
-                      {progress.completedLessons === 0 ? "Start" : "Continue"}
+                      {progress.resumeSeconds > 0
+                        ? `Continue from ${clock(progress.resumeSeconds)}`
+                        : progress.completedLessons === 0
+                          ? "Start"
+                          : "Continue"}
                     </Link>
                   )}
                   {!next && progress.totalLessons > 0 && (

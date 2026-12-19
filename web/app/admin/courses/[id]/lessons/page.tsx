@@ -64,7 +64,7 @@ export default async function AdminLessonsPage({ params, searchParams }: Props) 
       {lessons.length === 0 ? (
         <p className="text-slate-600">No lessons yet: add the first one with the form above.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="relative overflow-x-auto rounded-lg border">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Lessons of {course.title}</caption>
             <thead className="bg-slate-50">

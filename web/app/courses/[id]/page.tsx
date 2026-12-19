@@ -9,8 +9,9 @@ import { ProgressBar } from "@/components/ProgressBar";
 import { getCourse, type Course } from "@/lib/catalog";
 import { sessionToken } from "@/lib/dal";
 import { myEnrollmentId } from "@/lib/enrollments";
-import { duration, plural } from "@/lib/format";
-import { getLessons, getProgress, type CourseProgress } from "@/lib/lessons";
+import { clock, duration, plural } from "@/lib/format";
+import { getLessons, getProgress, lessonHref, type CourseProgress } from "@/lib/lessons";
+import { SimilarCourses } from "@/components/SimilarCourses";
 
 export async function generateMetadata({ params }: PageProps<"/courses/[id]">): Promise<Metadata> {
   const course = await getCourse((await params).id);
@@ -38,6 +39,9 @@ export default async function CoursePage({ params }: PageProps<"/courses/[id]">)
       <p className="whitespace-pre-line">{course.description}</p>
       <Suspense fallback={<Loading />}>
         <PersonalSection course={course} />
+      </Suspense>
+      <Suspense fallback={<Loading label="Looking for similar courses…" />}>
+        <SimilarCourses courseId={course.id} />
       </Suspense>
     </article>
   );
@@ -93,9 +97,17 @@ function ContinueBlock({
   progress: CourseProgress;
   firstLessonId: number;
 }) {
-  const target = progress.nextLessonId ?? firstLessonId;
+  // resume where you left off: the lesson watched last and its second
+  const target = progress.resumeLessonId ?? firstLessonId;
+  const seconds = progress.resumeLessonId ? progress.resumeSeconds : 0;
   const label =
-    progress.completedLessons === 0 ? "Start" : progress.nextLessonId ? "Continue" : "Watch again";
+    seconds > 0
+      ? `Continue from ${clock(seconds)}`
+      : progress.completedLessons === 0
+        ? "Start"
+        : progress.nextLessonId
+          ? "Continue"
+          : "Watch again";
   return (
     <section aria-label="Your progress" className="flex flex-col gap-3 rounded-lg border p-4">
       <ProgressBar
@@ -104,7 +116,7 @@ function ContinueBlock({
         total={progress.totalLessons}
       />
       <Link
-        href={`/courses/${encodeURIComponent(courseId)}/lessons/${target}`}
+        href={lessonHref(courseId, target, seconds)}
         className="self-start rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/80 focus-visible:outline-2 focus-visible:outline-blue-600"
       >
         {label}

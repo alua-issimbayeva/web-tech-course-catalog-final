@@ -36,7 +36,7 @@ export function LessonList({ courseId, lessons, fullAccess, signedIn, completed,
         );
         const title = (
           <>
-            <span className="text-slate-500">{lesson.position}.</span> {lesson.title}
+            <span className="text-slate-600">{lesson.position}.</span> {lesson.title}
           </>
         );
         const status = [

@@ -23,6 +23,10 @@ export type LessonDetail = LessonSummary & {
   courseId: string;
   description: string;
   hasVideo: boolean;
+  /** The signed-in student's own saved second, or null. */
+  positionSeconds: number | null;
+  /** Whether the player should save the place: an enrolled student. */
+  tracksPosition: boolean;
 };
 
 export type CourseProgress = {
@@ -31,7 +35,16 @@ export type CourseProgress = {
   totalLessons: number;
   percent: number;
   nextLessonId: number | null;
+  /** Where "Continue" leads: the lesson watched last (else the next) and its second. */
+  resumeLessonId: number | null;
+  resumeSeconds: number;
 };
+
+/** A lesson address, opening at a second when there is one to resume from. */
+export function lessonHref(courseId: string, lessonId: number, seconds = 0): string {
+  const base = `/courses/${encodeURIComponent(courseId)}/lessons/${lessonId}`;
+  return seconds > 0 ? `${base}?t=${seconds}` : base;
+}
 
 const path = (id: string) => encodeURIComponent(id);
 

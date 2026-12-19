@@ -23,8 +23,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: access.state === "open" ? access.lesson.title : "Lesson" };
 }
 
-export default async function LessonPage({ params }: Props) {
+export default async function LessonPage({ params, searchParams }: Props) {
   const { id, lessonId } = await params;
+  const { t } = await searchParams;
   // the real check (proxy.ts only redirects when there is no cookie at all)
   const { user, token } = await verifySession(
     `/courses/${encodeURIComponent(id)}/lessons/${lessonId}`,
@@ -53,7 +54,14 @@ export default async function LessonPage({ params }: Props) {
         {lesson.isPreview && " · free preview"}
       </p>
       {lesson.hasVideo ? (
-        <LessonPlayer lessonId={lesson.id} title={lesson.title} />
+        <LessonPlayer
+          // a new lesson gets a new player, with its own place
+          key={lesson.id}
+          lessonId={lesson.id}
+          title={lesson.title}
+          startAt={startSecond(t, lesson)}
+          track={lesson.tracksPosition}
+        />
       ) : (
         <p className="rounded-lg border border-dashed p-6 text-center text-slate-600">
           This lesson is a draft: it has no video yet.
@@ -145,6 +153,16 @@ async function LessonNavigation({
       </section>
     </>
   );
+}
+
+/**
+ * Resume where you left off: ?t= from a "Continue" link wins, else the place the
+ * student saved; anything that is not a second inside the lesson means the start.
+ */
+function startSecond(t: string | string[] | undefined, lesson: LessonDetail): number {
+  const asked = typeof t === "string" && /^\d{1,5}$/.test(t) ? Number(t) : null;
+  const second = asked ?? lesson.positionSeconds ?? 0;
+  return second > 0 && second < lesson.durationSeconds ? second : 0;
 }
 
 /** UI table 5.4: a closed lesson offers to enroll instead of showing an error. */
