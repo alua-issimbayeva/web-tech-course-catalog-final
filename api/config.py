@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     # AI (AI-01): mock works without a network and without a key
     ai_mode: Literal["mock", "live"] = "mock"
     openai_api_key: SecretStr | None = None
+    # empty: OpenAI itself; or an OpenAI-compatible API, such as Google Gemini's
+    openai_base_url: str | None = None
     openai_model: str = "gpt-4.1-mini"
     openai_embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = Field(default=256, ge=8, le=3072)
@@ -70,6 +72,9 @@ class Settings(BaseSettings):
                 raise ValueError("SECRET_KEY is the example from .env.example")
             if not self.admin_email or not self.admin_password:
                 raise ValueError("ADMIN_EMAIL and ADMIN_PASSWORD are required")
+        # an empty line in .env (OPENAI_BASE_URL=) means "not set": OpenAI itself
+        if not (self.openai_base_url or "").strip():
+            self.openai_base_url = None
         if self.frontend_origin.endswith("/"):
             raise ValueError("FRONTEND_ORIGIN must not end with a slash")
         return self

@@ -43,7 +43,7 @@ total = failed = 0
 print(f"{'request':<34}" + "".join(f"{role:<15}" for role in ROLES))
 for title, method, path, body, expected in ROWS:
     cells = []
-    for role, want in zip(ROLES, expected):
+    for role, want in zip(ROLES, expected, strict=True):
         if want is None:
             cells.append("-")
             continue

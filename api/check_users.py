@@ -2,8 +2,8 @@ from sqlalchemy import select
 
 from db import SessionLocal
 from models import User
-from seed_users import USERS
 from security import password_hash
+from seed_users import USERS
 
 with SessionLocal() as db:
     users = {u.email: u for u in db.scalars(select(User))}

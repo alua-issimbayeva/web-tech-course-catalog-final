@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
@@ -13,6 +14,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.schema import conv
 
+from config import settings
 from db import Base
 
 
@@ -118,3 +120,79 @@ class RateEvent(Base):
     # "login:<e-mail>" or "ai:<user id>"
     key: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Lesson(Base):
+    """A video lesson (VID-01). Without a video it is a draft that only admin sees."""
+
+    __tablename__ = "lessons"
+    __table_args__ = (
+        CheckConstraint("position >= 1", name="position"),
+        CheckConstraint("length(title) BETWEEN 3 AND 120", name="title_length"),
+        CheckConstraint("length(description) <= 2000", name="description_length"),
+        CheckConstraint("duration_seconds BETWEEN 1 AND 21600", name="duration"),
+        CheckConstraint("video_type IN ('mp4', 'webm')", name="video_type"),
+        CheckConstraint("video_size > 0", name="video_size"),
+        # the three video fields are either all empty or all filled
+        CheckConstraint(
+            "(video_key IS NULL AND video_type IS NULL AND video_size IS NULL)"
+            " OR (video_key IS NOT NULL AND video_type IS NOT NULL AND video_size IS NOT NULL)",
+            name="video_all_or_none",
+        ),
+        # lessons of a course in order; also serves the foreign key on course_id
+        Index(None, "course_id", "position", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    course_id: Mapped[str] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
+    position: Mapped[int]
+    title: Mapped[str]
+    description: Mapped[str] = mapped_column(server_default=text("''"))
+    duration_seconds: Mapped[int]
+    is_preview: Mapped[bool] = mapped_column(server_default=text("false"))
+    # the file name in VIDEO_DIR: <random UUID>.mp4 or .webm, never the client's name
+    video_key: Mapped[str | None] = mapped_column(unique=True)
+    video_type: Mapped[str | None]
+    video_size: Mapped[int | None] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    @property
+    def has_video(self) -> bool:
+        return self.video_key is not None
+
+
+class LessonProgress(Base):
+    """A completed lesson. Cancelling an enrollment keeps it (VID-05)."""
+
+    __tablename__ = "lesson_progress"
+
+    student_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("students.id", ondelete="CASCADE"), primary_key=True
+    )
+    lesson_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("lessons.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    completed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class CourseEmbedding(Base):
+    """AI-05: a course's meaning as a vector, for search, answers and recommendations.
+
+    One row per course, replaced when the text or the model changes: content_hash
+    is the SHA-256 of what was embedded, so reindex.py can find outdated rows.
+    """
+
+    __tablename__ = "course_embeddings"
+    __table_args__ = (
+        CheckConstraint("model <> ''", name="model_not_empty"),
+        CheckConstraint("content_hash ~ '^[0-9a-f]{64}$'", name="content_hash_sha256"),
+    )
+
+    course_id: Mapped[str] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True
+    )
+    model: Mapped[str]
+    content_hash: Mapped[str]
+    # the same dimension in mock and live (EMBEDDING_DIMENSIONS)
+    embedding: Mapped[list[float]] = mapped_column(Vector(settings.embedding_dimensions))
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())

@@ -12,8 +12,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from errors import ServiceError
 from models import RateEvent
-from services import ServiceError
 
 
 def _window_start(window: timedelta) -> datetime:

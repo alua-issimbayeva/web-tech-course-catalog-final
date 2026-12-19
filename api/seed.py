@@ -1,15 +1,32 @@
-"""Seed the catalog and initial users without resetting existing data."""
+"""Demo data, loaded at every start of the API container (FR-08, SEC-11).
 
+Idempotent: every row is looked up by its natural key (course id, e-mail,
+course + lesson title, the enrollment pair) and inserted only if missing, so a
+second start duplicates nothing. A demo lesson gets a video (a copy of
+seed/sample.mp4 under a new random name) only if it has none or its file is
+gone, so the files are not duplicated either.
+
+development: the catalog, the lessons, an administrator and demo students.
+production:  the catalog and lessons, and only the administrator from
+             ADMIN_EMAIL / ADMIN_PASSWORD: the demo passwords do not exist there.
+"""
+
+import shutil
 import sys
+import uuid
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+import videos
 from config import settings
 from db import SessionLocal
-from models import Course, Enrollment, Student, User
+from models import Course, Enrollment, Lesson, LessonProgress, Student, User
 from security import password_hash
+
+SAMPLE = Path(__file__).parent / "seed" / "sample.mp4"
 
 # (id, title, description, credits, is_elective, likes, level)
 COURSES = [
@@ -45,6 +62,28 @@ COURSES = [
      3, True, 7, "beginner"),
 ]
 
+# course id -> [(title, description, duration in seconds, is_preview)]
+LESSONS = {
+    "modern-frontend": [
+        ("Welcome and course map", "What we build and how the course is organised.", 240, True),
+        ("Server and Client Components", "Where code runs and how to choose.", 720, False),
+        ("Routing with the App Router", "Layouts, pages, loading and error files.", 660, False),
+        ("Forms and Server Actions", "Mutations without an API layer of your own.", 840, False),
+    ],
+    "backend-fastapi": [
+        ("Your first FastAPI app", "Routes, path and query parameters.", 300, True),
+        ("Validation with Pydantic", "Models, errors and the 422 response.", 600, False),
+        ("Dependencies and the database", "Sessions per request with SQLAlchemy.", 780, False),
+    ],
+    "web-security": [
+        ("The threat landscape", "What attackers want and the OWASP Top 10.", 420, True),
+        ("Passwords and sessions", "Argon2id, cookies and tokens.", 660, False),
+        ("XSS and CSP", "Escaping output and a nonce-based policy.", 720, False),
+        ("CSRF and CORS", "SameSite cookies, Origin checks and preflights.", 600, False),
+        ("SQL injection", "Parameters, allowlists and the ORM.", 540, False),
+    ],
+}
+
 # demo accounts (development only): e-mail, name, password, role
 ADMIN = ("admin@example.com", "admin-demo-password")
 STUDENT_ACCOUNTS = [
@@ -70,6 +109,8 @@ ENROLLMENTS = [
     ("timur@example.com", "api-design"),
     ("dana@example.com", "databases-postgresql"),
 ]
+# partial progress: Aigerim has completed the first two lessons of one course
+PROGRESS = [("aigerim@example.com", "modern-frontend", 2)]
 
 
 def seed_courses(db: Session) -> None:
@@ -78,6 +119,34 @@ def seed_courses(db: Session) -> None:
         if cid not in existing:
             db.add(Course(id=cid, title=title, description=description, credits=credits,
                           is_elective=elective, likes=likes, level=level))
+    db.commit()
+
+
+def give_video(lesson: Lesson) -> None:
+    """A copy of the sample clip under a new random name, if the lesson needs one."""
+    if lesson.video_key and videos.path_for(lesson.video_key).is_file():
+        return
+    if not SAMPLE.is_file():
+        print(f"seed: {SAMPLE.name} is missing, lesson {lesson.id} stays a draft")
+        return
+    key = f"{uuid.uuid4().hex}.mp4"
+    shutil.copyfile(SAMPLE, videos.path_for(key))
+    lesson.video_key, lesson.video_type, lesson.video_size = key, "mp4", SAMPLE.stat().st_size
+
+
+def seed_lessons(db: Session) -> None:
+    for cid, lessons in LESSONS.items():
+        existing = {lesson.title: lesson for lesson in db.scalars(
+            select(Lesson).where(Lesson.course_id == cid))}
+        for position, (title, description, seconds, preview) in enumerate(lessons, start=1):
+            lesson = existing.get(title)
+            if lesson is None:
+                lesson = Lesson(course_id=cid, position=position, title=title,
+                                description=description, duration_seconds=seconds,
+                                is_preview=preview)
+                db.add(lesson)
+                db.flush()
+            give_video(lesson)
     db.commit()
 
 
@@ -114,6 +183,13 @@ def seed_people(db: Session) -> None:
     for email, cid in ENROLLMENTS:
         db.execute(pg_insert(Enrollment).values(student_id=by_email[email], course_id=cid)
                    .on_conflict_do_nothing())
+    for email, cid, count in PROGRESS:
+        first = db.scalars(select(Lesson.id).where(Lesson.course_id == cid)
+                           .order_by(Lesson.position, Lesson.id).limit(count))
+        for lesson_id in first:
+            db.execute(pg_insert(LessonProgress)
+                       .values(student_id=by_email[email], lesson_id=lesson_id)
+                       .on_conflict_do_nothing())
     db.commit()
 
 
@@ -126,6 +202,7 @@ def seed_production_admin(db: Session) -> None:
 def main() -> None:
     with SessionLocal() as db:
         seed_courses(db)
+        seed_lessons(db)
         if settings.is_production:
             seed_production_admin(db)
         else:

@@ -1,6 +1,6 @@
 import base64
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import jwt
@@ -8,7 +8,7 @@ import jwt
 from config import settings
 
 BASE = "http://localhost:8000"
-now = datetime.now(timezone.utc)
+now = datetime.now(UTC)
 claims = {
     "sub": "2",  # Aigerim
     "iss": "course-catalog-api",

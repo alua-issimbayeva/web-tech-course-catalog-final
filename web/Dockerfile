@@ -15,8 +15,7 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# The Lab 9 catalog client checks API_URL at import during the build.
-RUN API_URL=http://api:8000 npm run build
+RUN npm run build
 
 FROM node:24.13.0-alpine
 WORKDIR /app

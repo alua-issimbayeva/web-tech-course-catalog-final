@@ -1,0 +1,13 @@
+# SEC-10: the default gitleaks rules, plus a narrow allowlist for values that are
+# published on purpose. They work only in development: production refuses the example
+# SECRET_KEY and creates no demo users. Anything else that looks like a secret still fails.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Published development-only demo values"
+regexes = [
+  '''^[a-z]+-demo-pass(word)?$''',                  # demo account passwords (README)
+  '''^dev-only-change-me-[0-9a-f]+$''',             # the example SECRET_KEY in .env.example
+  '''^catalog-dev-password$''',                     # the example database password
+]

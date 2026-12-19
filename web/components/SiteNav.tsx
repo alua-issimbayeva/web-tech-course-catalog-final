@@ -36,6 +36,9 @@ export async function SiteNav() {
             <Link href="/my-courses" className={linkClass}>
               My courses
             </Link>
+            <Link href="/assistant" className={linkClass}>
+              Assistant
+            </Link>
           </>
         )}
         {user?.role === "admin" && (
