@@ -26,7 +26,7 @@ service is healthy. The third checks the running stack (see [Checks](#checks)).
 | Website | http://localhost:3000 |
 | REST API and its documentation | http://localhost:8000/docs |
 | GraphQL (GraphiQL in development) | http://localhost:8000/graphql |
-| Public deployment | [Render site](https://course-catalog-final.onrender.com/) · deployed separately, version may differ |
+| Public deployment | [Render site](https://course-catalog-final-web.onrender.com/) · deployed separately, version may differ |
 
 Every demo lesson plays `api/seed/sample.mp4`, a 5-second test clip of about 25 KiB
 kept in the repository. It was made with
